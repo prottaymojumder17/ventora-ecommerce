@@ -1,0 +1,63 @@
+const mongoose = require('mongoose');
+
+const reviewSchema = mongoose.Schema(
+  {
+    name: { type: String, required: true },
+    rating: { type: Number, required: true },
+    comment: { type: String, required: true },
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      required: true,
+      ref: 'User'
+    }
+  },
+  { timestamps: true }
+);
+
+const productSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    slug: { type: String, required: true, unique: true, lowercase: true },
+    sku: { type: String, trim: true },
+    brand: { type: String, trim: true, default: 'Ventora' },
+    description: { type: String, required: true },
+    price: { type: Number, required: true, min: 0 },
+    discountPrice: { type: Number, default: 0, min: 0 },
+    wholesalePrice: { type: Number, default: 0, min: 0 },
+    category: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Category',
+      required: true
+    },
+    subCategory: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    exclusiveToShop: {
+      type: Boolean,
+      default: false
+    },
+    images: [{ type: String }],
+    sizes: [{ type: String }],
+    colors: [{ type: String }],
+    tags: [{ type: String }],
+    stock: { type: Number, required: true, min: 0, default: 0 },
+    status: {
+      type: String,
+      enum: ['active', 'draft', 'inactive'],
+      default: 'active'
+    },
+    isFeatured: { type: Boolean, default: false },
+    isActive: { type: Boolean, default: true },
+    seoTitle: { type: String, trim: true, default: '' },
+    seoSlug: { type: String, trim: true, default: '' },
+    seoDescription: { type: String, trim: true, default: '' },
+    reviews: [reviewSchema],
+    rating: { type: Number, default: 0 },
+    numReviews: { type: Number, default: 0 }
+  },
+  { timestamps: true }
+);
+
+module.exports = mongoose.model('Product', productSchema);
