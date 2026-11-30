@@ -28,41 +28,121 @@ const NAV_STORAGE_KEY = 'ventora_nav_config_v1';
 
 const DEFAULT_NAV = {
   topLinks: [
-    { id: 'nav-1', label: 'Shop', href: '/shop', visible: true, subItems: [] },
+    {
+      id: 'nav-1',
+      label: 'Shop',
+      href: '/shop',
+      visible: true,
+      subItems: [
+        {
+          id: 'shop-sub-1',
+          title: 'All Products',
+          subtitle: 'Explore the complete catalog',
+          href: '/shop'
+        },
+        {
+          id: 'shop-sub-2',
+          title: 'New Arrivals',
+          subtitle: 'Fresh drops for this season',
+          badge: 'New',
+          href: buildShopUrl({ sub: 'New Arrivals' })
+        }
+      ]
+    },
     {
       id: 'nav-2',
       label: 'Collections',
       href: '/shop',
       visible: true,
-      subItems: []
+      subItems: [
+        {
+          id: 'col-sub-1',
+          title: 'Signature Series',
+          subtitle: 'Everyday essentials',
+          href: buildShopUrl({ sub: 'Signature Series' })
+        },
+        {
+          id: 'col-sub-2',
+          title: 'Seasonal Edit',
+          subtitle: 'Curated picks',
+          href: buildShopUrl({ sub: 'Seasonal Edit' })
+        }
+      ]
     },
     {
       id: 'nav-3',
       label: 'Men',
       href: buildShopUrl({ category: 'Men' }),
       visible: true,
-      subItems: []
+      subItems: [
+        {
+          id: 'men-sub-1',
+          title: 'Shirts & Tops',
+          subtitle: 'Casual & formal styles',
+          href: buildShopUrl({ category: 'Men', sub: 'Shirts' })
+        },
+        {
+          id: 'men-sub-2',
+          title: 'Trousers & Denims',
+          subtitle: 'Tailored & relaxed fits',
+          href: buildShopUrl({ category: 'Men', sub: 'Trousers' })
+        }
+      ]
     },
     {
       id: 'nav-4',
       label: 'Women',
       href: buildShopUrl({ category: 'Women' }),
       visible: true,
-      subItems: []
+      subItems: [
+        {
+          id: 'women-sub-1',
+          title: 'Tops & Dresses',
+          subtitle: 'Modern everyday wear',
+          href: buildShopUrl({ category: 'Women', sub: 'Dresses' })
+        },
+        {
+          id: 'women-sub-2',
+          title: 'Outerwear',
+          subtitle: 'Layered pieces',
+          href: buildShopUrl({ category: 'Women', sub: 'Outerwear' })
+        }
+      ]
     },
     {
       id: 'nav-5',
       label: 'Accessories',
       href: buildShopUrl({ category: 'Accessories' }),
       visible: true,
-      subItems: []
+      subItems: [
+        {
+          id: 'acc-sub-1',
+          title: 'Bags & Wallets',
+          subtitle: 'Daily carry',
+          href: buildShopUrl({ category: 'Accessories', sub: 'Bags' })
+        },
+        {
+          id: 'acc-sub-2',
+          title: 'Belts & More',
+          subtitle: 'Finishing touches',
+          href: buildShopUrl({ category: 'Accessories', sub: 'Belts' })
+        }
+      ]
     },
     {
       id: 'nav-6',
       label: 'Sale',
       href: buildShopUrl({ sale: true }),
       visible: true,
-      subItems: []
+      subItems: [
+        {
+          id: 'sale-sub-1',
+          title: 'Clearance Deals',
+          subtitle: 'Limited stock discounts',
+          badge: 'Sale',
+          href: buildShopUrl({ sale: true })
+        }
+      ]
     }
   ],
   collectionItems: []
@@ -102,59 +182,69 @@ const readNavConfig = () => {
         }))
       : [];
 
-    const topLinks = Array.isArray(saved?.topLinks)
-      ? saved.topLinks.map((link, idx) => {
-          const rawSubs = Array.isArray(link?.subItems) ? link.subItems : [];
-          const label = String(link?.label || '').trim();
-          const lowerLabel = label.toLowerCase();
+    const defaultByLabel = new Map(
+      DEFAULT_NAV.topLinks.map(item => [item.label.toLowerCase(), item])
+    );
 
-          const isShopAll = lowerLabel === 'shop' || lowerLabel === 'all';
-          const isSale = lowerLabel === 'sale';
-          const isCollections =
-            lowerLabel === 'collections' || link?.href === '/collections';
+    const topLinks =
+      Array.isArray(saved?.topLinks) && saved.topLinks.length > 0
+        ? saved.topLinks.map((link, idx) => {
+            const label = String(link?.label || '').trim();
+            const lowerLabel = label.toLowerCase();
+            const fallbackLink = defaultByLabel.get(lowerLabel);
 
-          let parentParams = null;
-          if (isSale) {
-            parentParams = { sale: true };
-          } else if (!isShopAll && !isCollections && label) {
-            parentParams = { category: label };
-          }
+            const rawSubs = Array.isArray(link?.subItems) ? link.subItems : [];
+            const isShopAll = lowerLabel === 'shop' || lowerLabel === 'all';
+            const isSale = lowerLabel === 'sale';
+            const isCollections =
+              lowerLabel === 'collections' || link?.href === '/collections';
 
-          const parentHref = isShopAll
-            ? '/shop'
-            : resolveNavHref(link?.href, parentParams);
+            let parentParams = null;
+            if (isSale) {
+              parentParams = { sale: true };
+            } else if (!isShopAll && !isCollections && label) {
+              parentParams = { category: label };
+            }
 
-          const sourceSubs =
-            rawSubs.length > 0
-              ? rawSubs
-              : isCollections && savedCollections.length > 0
-                ? savedCollections
-                : [];
+            const parentHref = isShopAll
+              ? '/shop'
+              : resolveNavHref(link?.href, parentParams);
 
-          const normalizedSubs = sourceSubs.map((sub, subIdx) => {
-            const subTitle = String(sub?.title || '').trim();
-            const subParams = subTitle
-              ? isCollections || isShopAll || isSale
-                ? { sub: subTitle }
-                : { category: label, sub: subTitle }
-              : null;
+            const sourceSubs =
+              rawSubs.length > 0
+                ? rawSubs
+                : isCollections && savedCollections.length > 0
+                  ? savedCollections
+                  : fallbackLink?.subItems || [];
+
+            const normalizedSubs = sourceSubs
+              .filter(sub => String(sub?.title || '').trim())
+              .map((sub, subIdx) => {
+                const subTitle = String(sub?.title || '').trim();
+                const subParams = subTitle
+                  ? isCollections || isShopAll || isSale
+                    ? { sub: subTitle }
+                    : { category: label, sub: subTitle }
+                  : null;
+
+                return {
+                  ...sub,
+                  id: sub?.id || `sub-${idx + 1}-${subIdx + 1}`,
+                  href: resolveNavHref(sub?.href, subParams)
+                };
+              });
 
             return {
-              ...sub,
-              id: sub?.id || `sub-${idx + 1}-${subIdx + 1}`,
-              href: resolveNavHref(sub?.href, subParams)
+              ...(fallbackLink || {}),
+              ...link,
+              id: link?.id || fallbackLink?.id || `nav-${idx + 1}`,
+              label: label || fallbackLink?.label || '',
+              href: parentHref,
+              visible: link?.visible !== false,
+              subItems: normalizedSubs
             };
-          });
-
-          return {
-            ...link,
-            id: link?.id || `nav-${idx + 1}`,
-            href: parentHref,
-            visible: link?.visible !== false,
-            subItems: normalizedSubs
-          };
-        })
-      : DEFAULT_NAV.topLinks;
+          })
+        : DEFAULT_NAV.topLinks;
 
     return {
       topLinks,
