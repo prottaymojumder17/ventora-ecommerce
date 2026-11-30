@@ -3,16 +3,25 @@ const mongoose = require('mongoose');
 const connectDB = async () => {
   try {
     if (!process.env.MONGO_URI) {
-      console.error('❌ MONGO_URI is missing in .env');
-      return;
+      throw new Error('MONGO_URI is missing in environment variables');
+    }
+
+    // Reuse existing MongoDB connection
+    if (mongoose.connection.readyState === 1) {
+      return mongoose.connection;
     }
 
     const conn = await mongoose.connect(process.env.MONGO_URI, {
       serverSelectionTimeoutMS: 10000
     });
+
     console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
+
+    return conn;
   } catch (error) {
     console.error(`❌ MongoDB Connection Error: ${error.message}`);
+
+    throw error;
   }
 };
 

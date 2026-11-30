@@ -10,13 +10,12 @@ const rateLimit = require('express-rate-limit');
 const connectDB = require('./config/db');
 
 dotenv.config();
-connectDB();
 
 const app = express();
 
 // ========== Body Parser Middlewares ==========
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+app.use(express.json({ limit: '4.5mb' }));
+app.use(express.urlencoded({ limit: '4.5mb', extended: true }));
 
 // ========== Security Middlewares ==========
 app.use(
@@ -25,6 +24,7 @@ app.use(
   })
 );
 
+// ========== CORS Configuration ==========
 const allowedOrigins = [
   'http://localhost:3000',
   'http://localhost:3001',
@@ -40,6 +40,7 @@ const corsOptions = {
     if (!origin) return callback(null, true);
 
     const cleanOrigin = origin.replace(/\/+$/, '');
+
     const isAllowed =
       allowedOrigins.includes(cleanOrigin) ||
       /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(cleanOrigin);
@@ -50,36 +51,81 @@ const corsOptions = {
 
     return callback(new Error(`Not allowed by CORS: ${origin}`));
   },
+
   credentials: true,
+
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
+
+  allowedHeaders: [
+    'Content-Type',
+    'Authorization',
+    'X-Requested-With',
+    'Cache-Control'
+  ]
 };
 
 app.use(cors(corsOptions));
 
+// ========== MongoDB Connection Middleware ==========
+let dbPromise = null;
+
+app.use(async (req, res, next) => {
+  try {
+    if (!dbPromise) {
+      dbPromise = Promise.resolve(connectDB()).catch(err => {
+        dbPromise = null;
+        throw err;
+      });
+    }
+
+    await dbPromise;
+    next();
+  } catch (err) {
+    console.error('Database connection failed:', err?.message || err);
+
+    res.status(503).json({
+      success: false,
+      message: 'Database connection unavailable. Please try again.'
+    });
+  }
+});
+
+// ========== Rate Limiting ==========
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 2000,
   standardHeaders: true,
   legacyHeaders: false,
+
   skip: req =>
     process.env.NODE_ENV === 'development' || req.originalUrl === '/api/health',
+
   message: {
     success: false,
     message: 'Too many requests from this IP, please try again later.'
   }
 });
+
 app.use('/api', limiter);
 
+// ========== Logging ==========
 if (process.env.NODE_ENV === 'development') {
   app.use(morgan('dev'));
 }
 
-// ========== Health Check Route ==========
+// ========== Health Check Routes ==========
+app.get('/', (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'Ventora API Server is running on Vercel'
+  });
+});
+
 app.get('/api/health', (req, res) => {
-  res
-    .status(200)
-    .json({ success: true, message: 'Ventora API Server is running' });
+  res.status(200).json({
+    success: true,
+    message: 'Ventora API Server is running'
+  });
 });
 
 // ========== API Routes ==========
@@ -88,6 +134,7 @@ const categoryRoutes = require('./routes/categoryRoutes');
 const productRoutes = require('./routes/productRoutes');
 const orderRoutes = require('./routes/orderRoutes');
 const couponRoutes = require('./routes/couponRoutes');
+
 const { subscribeNewsletter } = require('./controllers/newsletterController');
 
 app.use('/api/auth', authRoutes);
@@ -95,13 +142,15 @@ app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/coupons', couponRoutes);
+
 app.post('/api/newsletter', subscribeNewsletter);
 
 // ========== 404 Handler ==========
 app.use((req, res) => {
-  res
-    .status(404)
-    .json({ success: false, message: `Route not found: ${req.originalUrl}` });
+  res.status(404).json({
+    success: false,
+    message: `Route not found: ${req.originalUrl}`
+  });
 });
 
 // ========== Global Error Handler ==========
@@ -114,19 +163,24 @@ app.use((err, req, res, next) => {
     });
   }
 
-  console.error('Server Error:', err.stack);
+  console.error('Server Error:', err.stack || err);
+
   res.status(err.statusCode || 500).json({
     success: false,
     message: err.message || 'Internal Server Error'
   });
 });
 
-// ========== Start Server ==========
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+// ========== Start Server (Local Only) ==========
+if (!process.env.VERCEL) {
+  const PORT = process.env.PORT || 5000;
 
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+}
+
+// ========== Process Error Handling ==========
 process.on('unhandledRejection', err => {
   console.error('Unhandled Rejection:', err?.message || err);
 });
@@ -134,3 +188,5 @@ process.on('unhandledRejection', err => {
 process.on('uncaughtException', err => {
   console.error('Uncaught Exception:', err?.message || err);
 });
+
+module.exports = app;
