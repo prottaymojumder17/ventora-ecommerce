@@ -19,7 +19,11 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // ========== Security Middlewares ==========
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' }
+  })
+);
 
 const allowedOrigins = [
   'http://localhost:3000',
@@ -58,7 +62,8 @@ const limiter = rateLimit({
   max: 2000,
   standardHeaders: true,
   legacyHeaders: false,
-  skip: req => process.env.NODE_ENV === 'development' || req.path === '/health',
+  skip: req =>
+    process.env.NODE_ENV === 'development' || req.originalUrl === '/api/health',
   message: {
     success: false,
     message: 'Too many requests from this IP, please try again later.'
@@ -69,6 +74,13 @@ app.use('/api', limiter);
 if (process.env.NODE_ENV === 'development') {
   app.use(morgan('dev'));
 }
+
+// ========== Health Check Route ==========
+app.get('/api/health', (req, res) => {
+  res
+    .status(200)
+    .json({ success: true, message: 'Ventora API Server is running' });
+});
 
 // ========== API Routes ==========
 const authRoutes = require('./routes/authRoutes');
@@ -84,13 +96,6 @@ app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/coupons', couponRoutes);
 app.post('/api/newsletter', subscribeNewsletter);
-
-// ========== Health Check Route ==========
-app.get('/api/health', (req, res) => {
-  res
-    .status(200)
-    .json({ success: true, message: 'Ventora API Server is running' });
-});
 
 // ========== 404 Handler ==========
 app.use((req, res) => {
@@ -123,6 +128,9 @@ app.listen(PORT, () => {
 });
 
 process.on('unhandledRejection', err => {
-  console.error(`Unhandled Rejection: ${err.message}`);
-  process.exit(1);
+  console.error('Unhandled Rejection:', err?.message || err);
+});
+
+process.on('uncaughtException', err => {
+  console.error('Uncaught Exception:', err?.message || err);
 });
