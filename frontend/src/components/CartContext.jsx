@@ -7,141 +7,225 @@ import {
   useEffect,
   useCallback
 } from 'react';
+
 import { useAuth } from './AuthContext';
+import api from '@/lib/api';
 
 const CartContext = createContext(null);
 
-const LEGACY_CART_KEY = 'cartitems';
-
-const getCartKey = user => {
-  const userId = user?._id || user?.id;
-  return userId ? `ventora_cart_${userId}` : 'ventora_cart_guest';
-};
-
-const readCartFromStorage = key => {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-};
-
-const writeCartToStorage = (key, items) => {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.setItem(key, JSON.stringify(items));
-  } catch {
-    // ignore storage quota errors
-  }
-};
-
 export function CartProvider({ children }) {
-  const auth = useAuth() || {};
-  const user = auth.user ?? null;
-  const authLoading = Boolean(auth.loading);
+  const { user, loading: authLoading } = useAuth();
 
   const [cartItems, setCartItems] = useState([]);
-  const [hydratedKey, setHydratedKey] = useState(null);
+  const [cartLoading, setCartLoading] = useState(true);
 
-  const activeKey = getCartKey(user);
+  const userId = user?._id || user?.id || null;
 
-  // Purono shared "cartitems" key thakle soriye dewa jate guest/user mix na hoy
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      localStorage.removeItem(LEGACY_CART_KEY);
-    } catch {
-      // ignore storage errors
+  const getToken = () => {
+    if (typeof window === 'undefined') return null;
+    return localStorage.getItem('token');
+  };
+
+  const authConfig = () => {
+    const token = getToken();
+
+    if (!token) {
+      throw new Error('Please login to use your cart');
     }
-  }, []);
 
-  // Auth loading sesh hole active user/guest key onujayi cart load kora
-  useEffect(() => {
-    if (authLoading) return;
-    const savedItems = readCartFromStorage(activeKey);
-    setCartItems(savedItems);
-    setHydratedKey(activeKey);
-  }, [activeKey, authLoading]);
+    return {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    };
+  };
 
-  // Active key hydrate howar por changes save kora
-  useEffect(() => {
-    if (authLoading || hydratedKey !== activeKey) return;
-    writeCartToStorage(activeKey, cartItems);
-  }, [cartItems, activeKey, hydratedKey, authLoading]);
-
-  const addToCart = useCallback(
-    (product, quantity = 1, selectedSize = null, selectedColor = null) => {
-      if (!product?._id && !product?.id) return;
-      const prodId = product._id || product.id;
-
-      setCartItems(prev => {
-        const idx = prev.findIndex(
-          item =>
-            (item._id || item.id) === prodId &&
-            (item.selectedSize || null) === (selectedSize || null) &&
-            (item.selectedColor || null) === (selectedColor || null)
-        );
-
-        if (idx > -1) {
-          const updated = [...prev];
-          updated[idx] = {
-            ...updated[idx],
-            quantity: (updated[idx].quantity || 1) + quantity
-          };
-          return updated;
-        }
-
-        return [
-          ...prev,
-          {
-            ...product,
-            id: prodId,
-            _id: prodId,
-            quantity,
-            selectedSize,
-            selectedColor
-          }
-        ];
-      });
-    },
-    []
-  );
-
-  const removeFromCart = useCallback(itemId => {
-    setCartItems(prev => prev.filter(item => (item._id || item.id) !== itemId));
-  }, []);
-
-  const updateQuantity = useCallback((itemId, quantity) => {
-    if (quantity <= 0) {
-      setCartItems(prev =>
-        prev.filter(item => (item._id || item.id) !== itemId)
-      );
+  // Load cart whenever authenticated user changes
+  const fetchCart = useCallback(async () => {
+    if (!userId || authLoading) {
+      setCartItems([]);
+      setCartLoading(false);
       return;
     }
-    setCartItems(prev =>
-      prev.map(item =>
-        (item._id || item.id) === itemId ? { ...item, quantity } : item
-      )
-    );
-  }, []);
 
-  const clearCart = useCallback(() => {
-    setCartItems([]);
-    writeCartToStorage(activeKey, []);
-  }, [activeKey]);
+    setCartLoading(true);
 
+    try {
+      const { data } = await api.get('/cart', authConfig());
+
+      if (data.success) {
+        setCartItems(Array.isArray(data.cartItems) ? data.cartItems : []);
+      }
+    } catch (error) {
+      console.error(
+        'Cart loading failed:',
+        error.response?.data?.message || error.message
+      );
+      setCartItems([]);
+    } finally {
+      setCartLoading(false);
+    }
+  }, [userId, authLoading]);
+
+  useEffect(() => {
+    if (authLoading) return;
+
+    let cancelled = false;
+
+    const load = async () => {
+      if (!userId) {
+        setCartItems([]);
+        setCartLoading(false);
+        return;
+      }
+
+      setCartLoading(true);
+
+      try {
+        const token = getToken();
+
+        if (!token) {
+          setCartItems([]);
+          return;
+        }
+
+        const { data } = await api.get('/cart', {
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        });
+
+        if (!cancelled) {
+          setCartItems(Array.isArray(data.cartItems) ? data.cartItems : []);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error('Cart loading failed:', error.message);
+          setCartItems([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setCartLoading(false);
+        }
+      }
+    };
+
+    load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, authLoading]);
+
+  // Add product
+  const addToCart = useCallback(
+    async (
+      product,
+      quantity = 1,
+      selectedSize = null,
+      selectedColor = null
+    ) => {
+      if (!userId) {
+        throw new Error('Please login before adding products to cart');
+      }
+
+      const productId = product?._id || product?.id;
+
+      if (!productId) {
+        throw new Error('Invalid product');
+      }
+
+      const { data } = await api.post(
+        '/cart/items',
+        {
+          productId,
+          quantity,
+          selectedSize,
+          selectedColor
+        },
+        authConfig()
+      );
+
+      if (data.success) {
+        setCartItems(data.cartItems || []);
+      }
+
+      return data;
+    },
+    [userId]
+  );
+
+  // Remove product
+  const removeFromCart = useCallback(
+    async (productId, selectedSize = null, selectedColor = null) => {
+      if (!userId) return;
+
+      const { data } = await api.delete('/cart/items', {
+        ...authConfig(),
+        data: {
+          productId,
+          selectedSize,
+          selectedColor
+        }
+      });
+
+      if (data.success) {
+        setCartItems(data.cartItems || []);
+      }
+    },
+    [userId]
+  );
+
+  // Update quantity
+  const updateQuantity = useCallback(
+    async (productId, quantity, selectedSize = null, selectedColor = null) => {
+      if (!userId) return;
+
+      if (quantity <= 0) {
+        return removeFromCart(productId, selectedSize, selectedColor);
+      }
+
+      const { data } = await api.patch(
+        '/cart/items',
+        {
+          productId,
+          quantity,
+          selectedSize,
+          selectedColor
+        },
+        authConfig()
+      );
+
+      if (data.success) {
+        setCartItems(data.cartItems || []);
+      }
+    },
+    [userId, removeFromCart]
+  );
+
+  // Explicitly clear database cart
+  const clearCart = useCallback(async () => {
+    if (!userId) {
+      setCartItems([]);
+      return;
+    }
+
+    const { data } = await api.delete('/cart/clear', authConfig());
+
+    if (data.success) {
+      setCartItems([]);
+    }
+  }, [userId]);
+
+  // Cart calculations
   const cartCount = cartItems.reduce(
-    (sum, item) => sum + (Number(item.quantity) || 1),
+    (sum, item) => sum + (Number(item.quantity) || 0),
     0
   );
 
   const cartSubtotal = cartItems.reduce(
     (sum, item) =>
-      sum + (Number(item.price) || 0) * (Number(item.quantity) || 1),
+      sum + (Number(item.price) || 0) * (Number(item.quantity) || 0),
     0
   );
 
@@ -151,10 +235,13 @@ export function CartProvider({ children }) {
         cartItems,
         cartCount,
         cartSubtotal,
+        cartTotal: cartSubtotal,
+        cartLoading,
         addToCart,
         removeFromCart,
         updateQuantity,
-        clearCart
+        clearCart,
+        fetchCart
       }}
     >
       {children}
@@ -163,9 +250,11 @@ export function CartProvider({ children }) {
 }
 
 export const useCart = () => {
-  const ctx = useContext(CartContext);
-  if (!ctx) {
+  const context = useContext(CartContext);
+
+  if (!context) {
     throw new Error('useCart must be used inside a CartProvider');
   }
-  return ctx;
+
+  return context;
 };

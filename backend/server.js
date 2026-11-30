@@ -137,6 +137,8 @@ const couponRoutes = require('./routes/couponRoutes');
 
 const { subscribeNewsletter } = require('./controllers/newsletterController');
 
+const cartRoutes = require('./routes/cartRoutes');
+
 app.use('/api/auth', authRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);
@@ -144,6 +146,8 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/coupons', couponRoutes);
 
 app.post('/api/newsletter', subscribeNewsletter);
+
+app.use('/api/cart', cartRoutes);
 
 // ========== 404 Handler ==========
 app.use((req, res) => {

@@ -13,24 +13,32 @@ const api = axios.create({
   }
 });
 
+// Automatically attach JWT token
 api.interceptors.request.use(
   config => {
     if (typeof window !== 'undefined') {
       const token = localStorage.getItem('token');
-      if (token && !config.headers.Authorization) {
+
+      if (token) {
+        config.headers = config.headers || {};
         config.headers.Authorization = `Bearer ${token}`;
       }
     }
+
     return config;
   },
   error => Promise.reject(error)
 );
 
+// Handle API responses and temporary server errors
 api.interceptors.response.use(
   response => response,
+
   async error => {
     const config = error.config;
+
     const status = error.response?.status;
+
     const shouldRetry =
       config &&
       !config._retry &&
@@ -41,7 +49,9 @@ api.interceptors.response.use(
 
     if (shouldRetry) {
       config._retry = true;
+
       await new Promise(resolve => setTimeout(resolve, 3500));
+
       return api(config);
     }
 
