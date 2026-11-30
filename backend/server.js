@@ -20,12 +20,39 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // ========== Security Middlewares ==========
 app.use(helmet());
-app.use(
-  cors({
-    origin: ['http://localhost:3000', 'http://localhost:3001'],
-    credentials: true
-  })
-);
+
+const allowedOrigins = [
+  'http://localhost:3000',
+  'http://localhost:3001',
+  'http://127.0.0.1:3000',
+  process.env.CLIENT_URL,
+  process.env.FRONTEND_URL
+]
+  .filter(Boolean)
+  .map(url => url.replace(/\/+$/, ''));
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+
+    const cleanOrigin = origin.replace(/\/+$/, '');
+    const isAllowed =
+      allowedOrigins.includes(cleanOrigin) ||
+      /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(cleanOrigin);
+
+    if (isAllowed) {
+      return callback(null, true);
+    }
+
+    return callback(new Error(`Not allowed by CORS: ${origin}`));
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
