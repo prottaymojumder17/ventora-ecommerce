@@ -11,6 +11,8 @@ import { useAuth } from './AuthContext';
 
 const CartContext = createContext(null);
 
+const LEGACY_CART_KEY = 'cartitems';
+
 const getCartKey = user => {
   const userId = user?._id || user?.id;
   return userId ? `ventora_cart_${userId}` : 'ventora_cart_guest';
@@ -38,24 +40,38 @@ const writeCartToStorage = (key, items) => {
 };
 
 export function CartProvider({ children }) {
-  const { user } = useAuth();
+  const auth = useAuth() || {};
+  const user = auth.user ?? null;
+  const authLoading = Boolean(auth.loading);
+
   const [cartItems, setCartItems] = useState([]);
   const [hydratedKey, setHydratedKey] = useState(null);
 
   const activeKey = getCartKey(user);
 
-  // User change hole (login / logout / guest) appropriate cart load kora
+  // Purono shared "cartitems" key thakle soriye dewa jate guest/user mix na hoy
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.removeItem(LEGACY_CART_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  // Auth loading sesh hole active user/guest key onujayi cart load kora
+  useEffect(() => {
+    if (authLoading) return;
     const savedItems = readCartFromStorage(activeKey);
     setCartItems(savedItems);
     setHydratedKey(activeKey);
-  }, [activeKey]);
+  }, [activeKey, authLoading]);
 
-  // Active user/guest key-te cart save kora
+  // Active key hydrate howar por changes save kora
   useEffect(() => {
-    if (hydratedKey !== activeKey) return;
+    if (authLoading || hydratedKey !== activeKey) return;
     writeCartToStorage(activeKey, cartItems);
-  }, [cartItems, activeKey, hydratedKey]);
+  }, [cartItems, activeKey, hydratedKey, authLoading]);
 
   const addToCart = useCallback(
     (product, quantity = 1, selectedSize = null, selectedColor = null) => {
