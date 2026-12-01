@@ -51,7 +51,7 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="min-h-[calc(100vh-4rem)] relative flex items-center justify-center overflow-hidden bg-[#f5eee4] px-4 py-6">
+    <main className="min-h-[calc(100vh-5rem)] relative flex items-center justify-center overflow-hidden bg-[#f5eee4] px-4 pt-24 sm:pt-28 pb-10">
       {/* Background Decorations */}
       <div className="absolute top-0 left-0 w-72 h-72 bg-red-300/20 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2" />
 
@@ -83,8 +83,8 @@ export default function LoginPage() {
                 VENTORA.
               </Link>
 
-              <div className="mt-12">
-                <div className="flex items-center gap-2 text-red-300 text-xs font-semibold uppercase tracking-[0.25em] mb-4">
+              <div className="mt-6">
+                <div className="flex items-center gap-2 text-red-300 text-xs font-semibold uppercase tracking-[0.25em] mb-3">
                   <Sparkles size={14} />
                   Welcome to Ventora
                 </div>
@@ -104,7 +104,7 @@ export default function LoginPage() {
                   and make every moment fashionable with Ventora.
                 </p>
 
-                <div className="mt-7 flex items-center gap-3">
+                <div className="mt-6 flex items-center gap-3">
                   <div className="flex -space-x-2">
                     <div className="w-8 h-8 rounded-full bg-[#d9a58c] border-2 border-[#493126]" />
                     <div className="w-8 h-8 rounded-full bg-[#b87965] border-2 border-[#493126]" />
@@ -128,7 +128,7 @@ export default function LoginPage() {
             {/* Mobile Logo */}
             <Link
               href="/"
-              className="md:hidden flex justify-center items-center gap-2 text-xl font-bold tracking-widest text-[#30251f] mb-6"
+              className="md:hidden flex justify-center items-center gap-2 text-xl font-bold tracking-widest text-[#30251f] mb-5"
             >
               <ShoppingBag size={22} />
               VENTORA.
