@@ -3,20 +3,26 @@
 import { useEffect, useState } from 'react';
 import {
   Save,
-  Store,
   Truck,
   ShieldAlert,
   Globe,
-  PhoneCall
+  PhoneCall,
+  ImagePlus
 } from 'lucide-react';
 import Toast from '@/components/Toast';
+import { applyStoredFaviconAndTitle } from '@/components/SiteFaviconSync';
 
 export const SETTINGS_KEY = 'ventora_store_settings_v1';
 
 export default function AdminSettingsPage() {
   const [showToast, setShowToast] = useState(false);
+  const [toastMessage, setToastMessage] = useState(
+    'Settings & Contact Us info saved!'
+  );
   const [settings, setSettings] = useState({
     storeName: 'Ventora',
+    siteTitle: '',
+    faviconUrl: '',
     supportEmail: 'support@ventora.com',
     supportPhone: '+880 1712 345678',
     address: '123 Fashion Street, Gulshan, Dhaka 1212, Bangladesh',
@@ -51,12 +57,42 @@ export default function AdminSettingsPage() {
     }
   }, []);
 
+  const handleFaviconLocalUpload = e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 1024 * 1024) {
+      setToastMessage(
+        'Image is large (>1MB). Using smaller icon or URL is recommended.'
+      );
+      setShowToast(true);
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      setSettings(prev => {
+        const updated = { ...prev, faviconUrl: dataUrl };
+        try {
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify(updated));
+          window.dispatchEvent(new Event('ventora-settings-updated'));
+          window.dispatchEvent(new Event('ventora-site-updated'));
+          applyStoredFaviconAndTitle();
+        } catch {
+          // ignore if storage quota exceeded
+        }
+        return updated;
+      });
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   const handleSave = e => {
     e.preventDefault();
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-
-    // Keep ventora_cms_v1 contact block in sync so Contact Us always updates
     try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+
       const existingCms = JSON.parse(
         localStorage.getItem('ventora_cms_v1') || '{}'
       );
@@ -72,9 +108,15 @@ export default function AdminSettingsPage() {
           }
         })
       );
+
       window.dispatchEvent(new Event('ventora-settings-updated'));
+      window.dispatchEvent(new Event('ventora-site-updated'));
+      applyStoredFaviconAndTitle();
+      setToastMessage('Settings, favicon & Contact Us info saved!');
     } catch {
-      // ignore storage error
+      setToastMessage(
+        'Could not save to browser storage (image may be too large). Try a smaller icon or URL.'
+      );
     }
 
     setShowToast(true);
@@ -87,8 +129,8 @@ export default function AdminSettingsPage() {
           Store & Contact Settings
         </h1>
         <p className="text-xs sm:text-sm text-[#7c675a]">
-          Update Contact Us details, shipping rates, tax, localization &
-          maintenance mode
+          Update Contact Us details, browser tab logo, shipping rates, tax,
+          localization & maintenance mode
         </p>
       </div>
 
@@ -153,6 +195,71 @@ export default function AdminSettingsPage() {
               />
             </div>
           </div>
+        </div>
+
+        {/* Browser Tab Logo (Favicon) & Tab Title */}
+        <div className="bg-white p-5 sm:p-8 rounded-3xl border border-[#e6d7c3] shadow-[0_12px_32px_rgba(80,45,30,0.06)] space-y-4">
+          <div className="flex items-center justify-between gap-2 border-b border-[#f0e6d8] pb-2.5">
+            <h2 className="text-base font-bold text-[#30251f] flex items-center gap-2">
+              <Globe size={18} className="text-[#a93226]" /> Browser Tab Logo
+              (Favicon) & Title
+            </h2>
+            <label className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#fdf2f0] text-[#a93226] border border-[#f3cfc9] hover:bg-[#fbe5e1] text-[11px] font-bold">
+              <ImagePlus size={13} /> Local Upload
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleFaviconLocalUpload}
+                className="hidden"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#30251f] mb-1.5">
+                Browser Tab Title (Optional)
+              </label>
+              <input
+                type="text"
+                value={settings.siteTitle}
+                onChange={e =>
+                  setSettings({ ...settings, siteTitle: e.target.value })
+                }
+                placeholder="Ventora | Timeless Style Modern..."
+                className="w-full px-3.5 py-2.5 border border-[#decbb3] rounded-xl bg-[#faf9f7] text-sm text-[#30251f]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#30251f] mb-1.5">
+                Tab Logo / Favicon URL or Uploaded Image
+              </label>
+              <input
+                type="text"
+                value={settings.faviconUrl}
+                onChange={e =>
+                  setSettings({ ...settings, faviconUrl: e.target.value })
+                }
+                placeholder="https://example.com/favicon.png or upload image"
+                className="w-full px-3.5 py-2.5 border border-[#decbb3] rounded-xl bg-[#faf9f7] text-sm text-[#30251f]"
+              />
+            </div>
+          </div>
+
+          {settings.faviconUrl && (
+            <div className="flex items-center gap-3 pt-1">
+              <div className="w-10 h-10 rounded-xl border border-[#e6d7c3] bg-[#faf6f0] flex items-center justify-center overflow-hidden">
+                <img
+                  src={settings.faviconUrl}
+                  alt="Favicon preview"
+                  className="w-7 h-7 object-contain"
+                />
+              </div>
+              <span className="text-xs text-[#7c675a]">
+                Preview of browser tab icon (applies to both Website & Admin)
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Shipping & VAT */}
@@ -306,10 +413,7 @@ export default function AdminSettingsPage() {
       </form>
 
       {showToast && (
-        <Toast
-          message="Settings & Contact Us info saved!"
-          onClose={() => setShowToast(false)}
-        />
+        <Toast message={toastMessage} onClose={() => setShowToast(false)} />
       )}
     </div>
   );
