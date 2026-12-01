@@ -13,7 +13,8 @@ import {
   Ruler,
   ChevronRight,
   Zap,
-  Image as ImageIcon
+  Image as ImageIcon,
+  X
 } from 'lucide-react';
 import api from '@/lib/api';
 import { useCart } from '@/context/CartContext';
@@ -57,6 +58,41 @@ const getProductRatingSummary = product => {
   };
 };
 
+const formatDescriptionHtml = rawDesc => {
+  const str = String(rawDesc || '').trim();
+  if (!str) return '';
+  const hasHtmlTag = /<\/?[a-z][\s\S]*>/i.test(str);
+  if (hasHtmlTag) {
+    return str
+      .replace(
+        /\s+(dir|data-path-to-node|data-index-in-node|class|style)=["'][^"']*["']/gi,
+        ''
+      )
+      .trim();
+  }
+  return str
+    .split(/\n+/)
+    .filter(line => line.trim())
+    .map(line => `<p>${line.trim()}</p>`)
+    .join('');
+};
+
+const checkIsLoggedIn = user => {
+  if (user && (user._id || user.email || user.name)) return true;
+  if (typeof window !== 'undefined') {
+    const token = localStorage.getItem('token');
+    if (
+      token &&
+      token !== 'null' &&
+      token !== 'undefined' &&
+      token.trim() !== ''
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
 export default function ProductDetailsPage() {
   const { addToCart } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
@@ -72,53 +108,93 @@ export default function ProductDetailsPage() {
   const [activeTab, setActiveTab] = useState('details');
   const [quantity, setQuantity] = useState(1);
   const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState(null);
   const [showToast, setShowToast] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
 
-  // Review States
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewImage, setReviewImage] = useState(null);
 
+  useEffect(() => {
+    let active = true;
+
+    const loadProduct = async () => {
+      setLoading(true);
+      try {
+        const { data } = await api.get('/products');
+        if (!active) return;
+        if (data?.success) {
+          const list = Array.isArray(data.products) ? data.products : [];
+          const found = list.find(p => p.slug === slug || p._id === slug);
+          setProduct(found || null);
+          if (found?.images?.length > 0) {
+            setActiveImage(prev => prev || found.images[0]);
+          }
+        }
+      } catch (error) {
+        if (active) console.error(error);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadProduct();
+    return () => {
+      active = false;
+    };
+  }, [slug]);
+
+  useEffect(() => {
+    if (!authModalMode) return;
+    const handleEsc = e => {
+      if (e.key === 'Escape') setAuthModalMode(null);
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [authModalMode]);
+
   const fetchProduct = async () => {
     try {
       const { data } = await api.get('/products');
-      if (data.success) {
+      if (data?.success) {
         const list = Array.isArray(data.products) ? data.products : [];
         const found = list.find(p => p.slug === slug || p._id === slug);
         setProduct(found || null);
-        if (found?.images?.length > 0) {
-          setActiveImage(prev => prev || found.images[0]);
-        }
       }
     } catch (error) {
       console.error(error);
-    } finally {
-      setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchProduct();
-  }, [slug]);
-
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
-      </div>
+      <main className="bg-background min-h-screen pb-20 pt-24">
+        <div className="container-custom">
+          <div className="bg-surface rounded-2xl border border-muted shadow-sm p-6 md:p-10 grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div className="h-[420px] rounded-xl bg-gray-100 animate-pulse" />
+            <div className="space-y-4 py-4">
+              <div className="h-4 w-28 bg-gray-100 rounded animate-pulse" />
+              <div className="h-9 w-3/4 bg-gray-100 rounded animate-pulse" />
+              <div className="h-8 w-36 bg-gray-100 rounded animate-pulse" />
+              <div className="h-24 w-full bg-gray-100 rounded animate-pulse" />
+              <div className="h-12 w-full bg-gray-100 rounded animate-pulse" />
+            </div>
+          </div>
+        </div>
+      </main>
     );
   }
 
   if (!product) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-background">
+      <main className="bg-background min-h-screen pb-20 pt-24 flex flex-col items-center justify-center">
         <h2 className="text-2xl font-light mb-4">Product not found</h2>
         <Link href="/shop" className="text-accent underline">
           Back to Shop
         </Link>
-      </div>
+      </main>
     );
   }
 
@@ -132,7 +208,6 @@ export default function ProductDetailsPage() {
     product.subCategory || product.subcategory
   );
 
-  // Regular price = product.price | Discount price = product.discountPrice
   const regularPrice = Number(product.price) || 0;
   const rawDiscountPrice = Number(product.discountPrice) || 0;
   const hasDiscount = rawDiscountPrice > 0 && rawDiscountPrice < regularPrice;
@@ -144,6 +219,7 @@ export default function ProductDetailsPage() {
   const { rating: avgRating, count: reviewCount } =
     getProductRatingSummary(product);
   const hasRealRating = reviewCount > 0 && avgRating > 0;
+  const descriptionHtml = formatDescriptionHtml(product.description);
 
   const handleColorChange = color => {
     setSelectedColor(color);
@@ -180,21 +256,46 @@ export default function ProductDetailsPage() {
     return true;
   };
 
-  const handleAddToCart = () => {
+  const handleAddToCart = e => {
+    if (e?.preventDefault) e.preventDefault();
+    if (!checkIsLoggedIn(user)) {
+      setAuthModalMode('cart');
+      return;
+    }
     if (!validateSelection()) return;
     addToCart(product, quantity, selectedSize, selectedColor);
     setToastMsg('Added to cart successfully!');
     setShowToast(true);
   };
 
-  const handleBuyNow = () => {
+  const handleBuyNow = e => {
+    if (e?.preventDefault) e.preventDefault();
+    if (!checkIsLoggedIn(user)) {
+      setAuthModalMode('cart');
+      return;
+    }
     if (!validateSelection()) return;
     addToCart(product, quantity, selectedSize, selectedColor);
     router.push('/checkout');
   };
 
+  const handleWishlistClick = e => {
+    if (e?.preventDefault) e.preventDefault();
+    if (!checkIsLoggedIn(user)) {
+      setAuthModalMode('wishlist');
+      return;
+    }
+    toggleWishlist(product);
+    setToastMsg(isWishlisted ? 'Removed from wishlist' : 'Added to wishlist');
+    setShowToast(true);
+  };
+
   const handleSubmitReview = async e => {
     e.preventDefault();
+    if (!checkIsLoggedIn(user)) {
+      setAuthModalMode('cart');
+      return;
+    }
     if (!comment.trim()) {
       setToastMsg('Please write a comment');
       setShowToast(true);
@@ -230,10 +331,11 @@ export default function ProductDetailsPage() {
     }
   };
 
+  const currentPath = `/product/${product.slug || product._id}`;
+
   return (
-    <main className="bg-background min-h-screen pb-20 pt-10">
+    <main className="bg-background min-h-screen pb-20 pt-24">
       <div className="container-custom">
-        {/* Breadcrumb with Category & Sub-category Links */}
         <div className="text-sm text-gray-500 mb-8 flex flex-wrap items-center gap-2">
           <Link href="/" className="hover:text-primary">
             Home
@@ -275,7 +377,6 @@ export default function ProductDetailsPage() {
 
         <div className="bg-surface rounded-2xl border border-muted shadow-sm overflow-hidden mb-16">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-0">
-            {/* Left: Image Gallery */}
             <div className="p-6 md:p-10 border-b lg:border-b-0 lg:border-r border-muted bg-gray-50 flex flex-col items-center">
               <div className="w-full max-w-md h-[400px] md:h-[500px] rounded-xl overflow-hidden mb-4 bg-white border border-muted relative">
                 <img
@@ -324,7 +425,6 @@ export default function ProductDetailsPage() {
               )}
             </div>
 
-            {/* Right: Details */}
             <div className="p-6 md:p-10 flex flex-col justify-center">
               {(categoryName || subCategoryName) && (
                 <div className="flex flex-wrap items-center gap-2 mb-3">
@@ -357,7 +457,6 @@ export default function ProductDetailsPage() {
                 {product.name}
               </h1>
 
-              {/* Dynamic Rating Badge (Only when actual reviews exist) */}
               {hasRealRating && (
                 <div className="flex items-center gap-2 mb-4">
                   <div className="flex text-yellow-500">
@@ -414,11 +513,11 @@ export default function ProductDetailsPage() {
                 )}
               </div>
 
-              <p className="text-gray-600 mb-6 leading-relaxed text-sm">
-                {product.description}
-              </p>
+              <div
+                dangerouslySetInnerHTML={{ __html: descriptionHtml }}
+                className="text-gray-600 mb-6 leading-relaxed text-sm space-y-2 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-gray-200 [&_th]:bg-gray-50 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_td]:border [&_td]:border-gray-200 [&_td]:px-3 [&_td]:py-2"
+              />
 
-              {/* Sizes */}
               {product.sizes?.length > 0 && (
                 <div className="mb-6">
                   <div className="flex justify-between items-center mb-3">
@@ -452,7 +551,6 @@ export default function ProductDetailsPage() {
                 </div>
               )}
 
-              {/* Colors with Image Sync */}
               {product.colors?.length > 0 && (
                 <div className="mb-8">
                   <h3 className="text-sm font-semibold text-primary uppercase tracking-wider mb-3">
@@ -477,7 +575,6 @@ export default function ProductDetailsPage() {
                 </div>
               )}
 
-              {/* Actions */}
               <div className="flex flex-col sm:flex-row gap-3 mb-8">
                 <div className="flex items-center border border-muted rounded-md bg-surface w-fit">
                   <button
@@ -525,11 +622,7 @@ export default function ProductDetailsPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      toggleWishlist(product);
-                      setToastMsg(isWishlisted ? 'Removed' : 'Added');
-                      setShowToast(true);
-                    }}
+                    onClick={handleWishlistClick}
                     className={`w-12 border rounded-md flex items-center justify-center transition-colors ${
                       isWishlisted
                         ? 'border-red-500 text-red-500 bg-red-50'
@@ -544,7 +637,6 @@ export default function ProductDetailsPage() {
                 </div>
               </div>
 
-              {/* Trust Badges */}
               <div className="grid grid-cols-2 gap-4 border-t border-muted pt-6">
                 <div className="flex items-center gap-2 text-sm text-gray-600">
                   <Truck size={20} className="text-accent" />
@@ -563,7 +655,6 @@ export default function ProductDetailsPage() {
           </div>
         </div>
 
-        {/* Tabs Section */}
         <div className="bg-surface rounded-2xl border border-muted shadow-sm mb-16 overflow-hidden">
           <div className="flex border-b border-muted overflow-x-auto bg-gray-50">
             {['details', 'shipping', 'returns'].map(tab => (
@@ -588,7 +679,10 @@ export default function ProductDetailsPage() {
           <div className="p-8 text-gray-600 text-sm leading-relaxed">
             {activeTab === 'details' && (
               <div>
-                <p className="mb-4">{product.description}</p>
+                <div
+                  dangerouslySetInnerHTML={{ __html: descriptionHtml }}
+                  className="mb-4 space-y-2 [&_p]:mb-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-gray-200 [&_th]:bg-gray-50 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_td]:border [&_td]:border-gray-200 [&_td]:px-3 [&_td]:py-2"
+                />
                 <ul className="list-disc pl-5 space-y-2 mt-4">
                   <li>Premium quality materials</li>
                   <li>Comfortable fit</li>
@@ -617,7 +711,6 @@ export default function ProductDetailsPage() {
           </div>
         </div>
 
-        {/* Reviews Section */}
         <div
           id="reviews"
           className="bg-surface rounded-2xl border border-muted shadow-sm mb-16 p-8"
@@ -626,7 +719,6 @@ export default function ProductDetailsPage() {
             Customer Reviews
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-            {/* Review Form */}
             <div className="border-b md:border-b-0 md:border-r border-muted pb-6 md:pb-0 md:pr-10">
               {hasRealRating && (
                 <div className="text-center md:text-left mb-6">
@@ -717,7 +809,6 @@ export default function ProductDetailsPage() {
               )}
             </div>
 
-            {/* Review List */}
             <div className="md:col-span-2 space-y-4 max-h-[400px] overflow-y-auto pr-2">
               {!product.reviews || product.reviews.length === 0 ? (
                 <p className="text-gray-500 italic">
@@ -768,7 +859,86 @@ export default function ProductDetailsPage() {
         />
       </div>
 
-      {/* Size Guide Modal */}
+      {/* Login Required Popup Modal */}
+      {authModalMode && (
+        <div
+          onClick={() => setAuthModalMode(null)}
+          className="fixed inset-0 z-[210] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden animate-slide-down"
+          >
+            <div className="bg-[#2c3645] text-white px-5 py-4 flex items-center justify-between">
+              <span className="w-7" />
+              <h3 className="text-base font-semibold tracking-wide">
+                {authModalMode === 'wishlist'
+                  ? 'Save to Wishlist'
+                  : 'Login to Add to Cart'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setAuthModalMode(null)}
+                aria-label="Close login prompt"
+                className="w-7 h-7 rounded-full hover:bg-white/15 flex items-center justify-center text-white/90 transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="px-6 py-8 text-center">
+              <div className="w-20 h-20 rounded-full bg-gray-100 mx-auto mb-5 flex items-center justify-center">
+                {authModalMode === 'wishlist' ? (
+                  <Heart
+                    size={36}
+                    className="text-[#ff4d6d] fill-[#ff4d6d]"
+                  />
+                ) : (
+                  <ShoppingBag size={36} className="text-[#2c3645]" />
+                )}
+              </div>
+
+              <h4 className="text-xl font-semibold text-gray-900 mb-2">
+                {authModalMode === 'wishlist'
+                  ? 'Login to Save Your Favorites'
+                  : 'Login to Continue Shopping'}
+              </h4>
+
+              <p className="text-sm text-gray-500 max-w-xs mx-auto mb-7 leading-relaxed">
+                {authModalMode === 'wishlist'
+                  ? 'Create a wishlist to save items you love and access them anytime.'
+                  : 'Sign in to add items to your cart, select size & color, and place your order.'}
+              </p>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const target = authModalMode;
+                  setAuthModalMode(null);
+                  router.push(
+                    `/login?redirect=${encodeURIComponent(currentPath)}&action=${target}`
+                  );
+                }}
+                className="w-full py-3.5 rounded-xl bg-[#27313f] hover:bg-[#1a212b] text-white text-sm font-semibold tracking-wide shadow-md transition-colors"
+              >
+                Login Now
+              </button>
+
+              <p className="text-xs text-gray-500 mt-4">
+                New here?{' '}
+                <Link
+                  href="/register"
+                  onClick={() => setAuthModalMode(null)}
+                  className="text-[#ff4d6d] font-medium hover:underline"
+                >
+                  Create an account
+                </Link>
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {isSizeGuideOpen && (
         <div className="fixed inset-0 z-[200] bg-black/60 flex items-center justify-center px-4 backdrop-blur-sm">
           <div className="bg-surface p-8 rounded-2xl max-w-lg w-full shadow-2xl relative">
@@ -825,4 +995,3 @@ export default function ProductDetailsPage() {
     </main>
   );
 }
-

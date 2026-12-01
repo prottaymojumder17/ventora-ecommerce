@@ -6,19 +6,40 @@ import ProductCard from './ProductCard';
 
 export default function PopularProducts() {
   const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchProducts = async () => {
+    let active = true;
+
+    const fetchProducts = async (isRetry = false) => {
+      let wasTimeout = false;
       try {
         const { data } = await api.get('/products');
-        if (data.success) {
-          setProducts(data.products.slice(0, 4));
+        if (active && data?.success) {
+          const list = Array.isArray(data.products) ? data.products : [];
+          setProducts(list.slice(0, 4));
         }
-      } catch (error) {
-        console.error('Error fetching products:', error);
+      } catch (err) {
+        if (!active) return;
+        wasTimeout = err?.code === 'ECONNABORTED';
+        if (wasTimeout && !isRetry) {
+          setTimeout(() => {
+            if (active) fetchProducts(true);
+          }, 1500);
+          return;
+        }
+        console.warn('Error fetching popular products:', err?.message || err);
+      } finally {
+        if (active && (!wasTimeout || isRetry)) {
+          setLoading(false);
+        }
       }
     };
+
     fetchProducts();
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (
@@ -40,7 +61,16 @@ export default function PopularProducts() {
         </Link>
       </div>
 
-      {products.length > 0 ? (
+      {loading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6 w-full">
+          {[...Array(4)].map((_, idx) => (
+            <div
+              key={idx}
+              className="h-80 rounded-xl bg-gray-100 animate-pulse border border-gray-200/70"
+            />
+          ))}
+        </div>
+      ) : products.length > 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6 w-full">
           {products.map(product => (
             <ProductCard key={product._id} product={product} />

@@ -14,6 +14,16 @@ const reviewSchema = mongoose.Schema(
   { timestamps: true }
 );
 
+const variantSchema = mongoose.Schema(
+  {
+    size: { type: String, trim: true, default: 'Default' },
+    color: { type: String, trim: true, default: 'Default' },
+    stock: { type: Number, default: 0, min: 0 },
+    sku: { type: String, trim: true, default: '' }
+  },
+  { _id: false }
+);
+
 const productSchema = new mongoose.Schema(
   {
     name: {
@@ -95,6 +105,11 @@ const productSchema = new mongoose.Schema(
       default: []
     },
 
+    variants: {
+      type: [variantSchema],
+      default: []
+    },
+
     tags: {
       type: [String],
       default: []
@@ -157,3 +172,4 @@ const productSchema = new mongoose.Schema(
 );
 
 module.exports = mongoose.model('Product', productSchema);
+

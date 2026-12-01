@@ -175,7 +175,7 @@ export default function Navbar() {
   const { wishlistItems } = useWishlist();
 
   const [navConfig, setNavConfig] = useState(DEFAULT_NAV);
-  const [isMounted, setIsMounted] = useState(false); // NEW
+  const [isMounted, setIsMounted] = useState(false);
   const [hoveredNavId, setHoveredNavId] = useState(null);
   const [avatarSrc, setAvatarSrc] = useState('');
 
@@ -189,7 +189,7 @@ export default function Navbar() {
   const hoverTimerRef = useRef(null);
 
   useEffect(() => {
-    setIsMounted(true); // NEW
+    setIsMounted(true);
     setNavConfig(readNavConfig());
 
     const syncNavConfig = () => {
@@ -267,10 +267,9 @@ export default function Navbar() {
   const iconHoverStyle =
     'p-1 transition-all duration-300 ease-in-out hover:text-red-500 hover:scale-110 active:scale-95';
 
-  // Show a static skeleton until client-side mounting is complete
   if (!isMounted) {
     return (
-      <header className="sticky top-0 z-50 bg-[#e8dcc8] border-b border-[#d4c4a8] shadow-md w-full">
+      <header className="fixed top-0 left-0 right-0 z-50 bg-[#e8dcc8] border-b border-[#d4c4a8] shadow-md w-full">
         <div className="w-full px-4 md:px-12 flex items-center justify-between h-20">
           <span className="text-2xl font-bold tracking-widest uppercase text-primary">
             Ventora.
@@ -282,7 +281,7 @@ export default function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-50 bg-[#e8dcc8] border-b border-[#d4c4a8] shadow-md w-full">
+      <header className="fixed top-0 left-0 right-0 z-50 bg-[#e8dcc8] border-b border-[#d4c4a8] shadow-md w-full">
         <div className="w-full px-4 md:px-12 flex items-center justify-between h-20">
           <button
             type="button"

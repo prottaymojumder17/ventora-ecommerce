@@ -4,13 +4,15 @@ import { useState, useEffect, useMemo } from 'react';
 import api from '@/lib/api';
 import {
   Plus,
+  Pencil,
   Trash2,
   Tag,
   Layers,
   Award,
   GitBranch,
   Sparkles,
-  ImagePlus
+  ImagePlus,
+  X
 } from 'lucide-react';
 import Toast from '@/components/Toast';
 
@@ -27,6 +29,15 @@ export default function AdminCategoriesPage() {
     image: ''
   });
 
+  // Edit category modal state
+  const [editingCategory, setEditingCategory] = useState(null);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    description: '',
+    image: ''
+  });
+  const [updating, setUpdating] = useState(false);
+
   const [subCategories, setSubCategories] = useState([]);
   const [subForm, setSubForm] = useState({
     parentId: '',
@@ -42,6 +53,11 @@ export default function AdminCategoriesPage() {
 
   const [showToast, setShowToast] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
+
+  const triggerToast = msg => {
+    setToastMsg(msg);
+    setShowToast(true);
+  };
 
   const fetchCategories = async () => {
     try {
@@ -84,8 +100,19 @@ export default function AdminCategoriesPage() {
     const reader = new FileReader();
     reader.onload = () => {
       setFormData(prev => ({ ...prev, image: String(reader.result || '') }));
-      setToastMsg('Category image loaded from device');
-      setShowToast(true);
+      triggerToast('Category image loaded from device');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleEditLocalImage = e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setEditForm(prev => ({ ...prev, image: String(reader.result || '') }));
+      triggerToast('Updated image loaded from device');
     };
     reader.readAsDataURL(file);
     e.target.value = '';
@@ -98,13 +125,48 @@ export default function AdminCategoriesPage() {
       await api.post('/categories', formData, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      setToastMsg('Category created successfully!');
-      setShowToast(true);
+      triggerToast('Category created successfully!');
       setFormData({ name: '', description: '', image: '' });
       fetchCategories();
     } catch (error) {
-      setToastMsg(error.response?.data?.message || 'Failed to create category');
-      setShowToast(true);
+      triggerToast(
+        error.response?.data?.message || 'Failed to create category'
+      );
+    }
+  };
+
+  const openEditModal = cat => {
+    setEditingCategory(cat);
+    setEditForm({
+      name: cat.name || '',
+      description: cat.description || '',
+      image: cat.image || ''
+    });
+  };
+
+  const closeEditModal = () => {
+    setEditingCategory(null);
+    setEditForm({ name: '', description: '', image: '' });
+  };
+
+  const handleUpdateCategory = async e => {
+    e.preventDefault();
+    if (!editingCategory?._id) return;
+    setUpdating(true);
+    try {
+      const token = localStorage.getItem('token');
+      await api.put(`/categories/${editingCategory._id}`, editForm, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      triggerToast('Category updated successfully!');
+      closeEditModal();
+      fetchCategories();
+    } catch (error) {
+      triggerToast(
+        error.response?.data?.message || 'Failed to update category'
+      );
+    } finally {
+      setUpdating(false);
     }
   };
 
@@ -115,12 +177,15 @@ export default function AdminCategoriesPage() {
       await api.delete(`/categories/${id}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      setToastMsg('Category deleted');
-      setShowToast(true);
+      if (editingCategory?._id === id) {
+        closeEditModal();
+      }
+      triggerToast('Category deleted');
       fetchCategories();
     } catch (error) {
-      setToastMsg(error.response?.data?.message || 'Could not delete category');
-      setShowToast(true);
+      triggerToast(
+        error.response?.data?.message || 'Could not delete category'
+      );
     }
   };
 
@@ -143,16 +208,14 @@ export default function AdminCategoriesPage() {
     setSubCategories(nextSubs);
     localStorage.setItem(SUBCATS_STORAGE_KEY, JSON.stringify(nextSubs));
     setSubForm(prev => ({ ...prev, name: '', note: '' }));
-    setToastMsg('Sub-category added!');
-    setShowToast(true);
+    triggerToast('Sub-category added!');
   };
 
   const handleDeleteSubCategory = subId => {
     const nextSubs = subCategories.filter(s => s.id !== subId);
     setSubCategories(nextSubs);
     localStorage.setItem(SUBCATS_STORAGE_KEY, JSON.stringify(nextSubs));
-    setToastMsg('Sub-category removed');
-    setShowToast(true);
+    triggerToast('Sub-category removed');
   };
 
   const handleAddBrand = e => {
@@ -162,8 +225,7 @@ export default function AdminCategoriesPage() {
     setBrands(next);
     localStorage.setItem(BRANDS_STORAGE_KEY, JSON.stringify(next));
     setNewBrand('');
-    setToastMsg('Brand added');
-    setShowToast(true);
+    triggerToast('Brand added');
   };
 
   const subsByParent = useMemo(() => {
@@ -419,13 +481,27 @@ export default function AdminCategoriesPage() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteCategory(cat._id)}
-                      className="p-2 text-[#a93226] hover:bg-[#fdf2f0] rounded-xl transition-colors"
-                    >
-                      <Trash2 size={17} />
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(cat)}
+                        aria-label={`Edit ${cat.name}`}
+                        title="Edit category"
+                        className="p-2 text-[#30251f] hover:text-[#a93226] hover:bg-[#faf6f0] rounded-xl transition-colors"
+                      >
+                        <Pencil size={17} />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCategory(cat._id)}
+                        aria-label={`Delete ${cat.name}`}
+                        title="Delete category"
+                        className="p-2 text-[#a93226] hover:bg-[#fdf2f0] rounded-xl transition-colors"
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="pt-2.5 border-t border-[#f0e6d8]">
@@ -468,6 +544,119 @@ export default function AdminCategoriesPage() {
           )}
         </div>
       </div>
+
+      {/* Edit Category Modal */}
+      {editingCategory && (
+        <div
+          className="fixed inset-0 z-[120] bg-[#30251f]/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={closeEditModal}
+        >
+          <div
+            className="bg-white w-full max-w-md rounded-3xl border border-[#e6d7c3] p-6 shadow-2xl space-y-4"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#f0e6d8] pb-3">
+              <h2 className="text-base font-bold text-[#30251f] flex items-center gap-2">
+                <Pencil size={17} className="text-[#a93226]" /> Edit Category
+              </h2>
+              <button
+                type="button"
+                onClick={closeEditModal}
+                aria-label="Close modal"
+                className="p-1.5 rounded-xl text-[#7c675a] hover:text-[#30251f] hover:bg-[#faf6f0]"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateCategory} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-[#30251f] mb-1">
+                  Category Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.name}
+                  onChange={e =>
+                    setEditForm({ ...editForm, name: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 border border-[#decbb3] rounded-xl bg-[#faf9f7] text-sm text-[#30251f] focus:bg-white focus:border-[#a93226] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#30251f] mb-1">
+                  Description
+                </label>
+                <textarea
+                  rows="2"
+                  value={editForm.description}
+                  onChange={e =>
+                    setEditForm({ ...editForm, description: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 border border-[#decbb3] rounded-xl bg-[#faf9f7] text-sm text-[#30251f] focus:bg-white focus:border-[#a93226] outline-none"
+                  placeholder="Short summary..."
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-[#30251f]">
+                    Category Image (URL or Device)
+                  </label>
+                  <label className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#fdf2f0] text-[#a93226] border border-[#f3cfc9] hover:bg-[#fbe5e1] text-[11px] font-bold">
+                    <ImagePlus size={13} /> Local Upload
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleEditLocalImage}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                <input
+                  type="text"
+                  value={editForm.image}
+                  onChange={e =>
+                    setEditForm({ ...editForm, image: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 border border-[#decbb3] rounded-xl bg-[#faf9f7] text-sm text-[#30251f] focus:bg-white focus:border-[#a93226] outline-none"
+                  placeholder="https://example.com/category.jpg or uploaded image"
+                />
+
+                {editForm.image && (
+                  <div className="w-20 h-20 rounded-2xl overflow-hidden border border-[#e6d7c3] bg-[#faf6f0]">
+                    <img
+                      src={editForm.image}
+                      alt="Updated category preview"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={closeEditModal}
+                  className="px-4 py-2.5 rounded-xl border border-[#decbb3] text-xs font-semibold text-[#7c675a] hover:bg-[#faf6f0]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={updating}
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#a93226] to-[#e34b3d] text-white text-xs font-semibold shadow-md shadow-red-500/20 hover:from-[#8f251c] hover:to-[#ca382d] disabled:opacity-50"
+                >
+                  {updating ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {showToast && (
         <Toast message={toastMsg} onClose={() => setShowToast(false)} />
