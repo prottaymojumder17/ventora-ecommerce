@@ -1,50 +1,23 @@
-'use client';
-
 import { Inter } from 'next/font/google';
 import './globals.css';
-
 import { AuthProvider } from '../context/AuthContext';
 import { CartProvider } from '../context/CartContext';
 import { WishlistProvider } from '../context/WishlistContext';
 
-import Navbar from '@/components/Navbar';
-import Footer from '@/components/Footer';
-import ScrollToTop from '@/components/ScrollToTop';
+const inter = Inter({ subsets: ['latin'] });
 
-import { usePathname } from 'next/navigation';
-
-const inter = Inter({
-  subsets: ['latin']
-});
+export const metadata = {
+  title: 'Ventora | Timeless Style Modern Living',
+  description: 'Curated collections for every moment.'
+};
 
 export default function RootLayout({ children }) {
-  const pathname = usePathname();
-
-  // Check admin routes
-  const isAdminPath = pathname.startsWith('/admin');
-
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body className={inter.className}>
         <AuthProvider>
           <CartProvider>
-            <WishlistProvider>
-              {isAdminPath ? (
-                // Admin Layout
-                <div className="min-h-screen bg-gray-50">{children}</div>
-              ) : (
-                // Main Website Layout
-                <div className="flex flex-col min-h-screen">
-                  <Navbar />
-
-                  <main className="flex-grow">{children}</main>
-
-                  <Footer />
-
-                  <ScrollToTop />
-                </div>
-              )}
-            </WishlistProvider>
+            <WishlistProvider>{children}</WishlistProvider>
           </CartProvider>
         </AuthProvider>
       </body>

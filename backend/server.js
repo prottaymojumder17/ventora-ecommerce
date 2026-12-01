@@ -1,6 +1,3 @@
-const dns = require('node:dns');
-dns.setServers(['8.8.8.8', '8.8.4.4']);
-
 const express = require('express');
 const dotenv = require('dotenv');
 const cors = require('cors');
@@ -29,6 +26,7 @@ const allowedOrigins = [
   'http://localhost:3000',
   'http://localhost:3001',
   'http://127.0.0.1:3000',
+  'https://ventora-backend.vercel.app',
   process.env.CLIENT_URL,
   process.env.FRONTEND_URL
 ]
@@ -69,16 +67,25 @@ app.use(cors(corsOptions));
 // ========== MongoDB Connection Middleware ==========
 let dbPromise = null;
 
+const ensureDBConnection = async () => {
+  if (!dbPromise) {
+    dbPromise = Promise.resolve(connectDB()).catch(err => {
+      dbPromise = null;
+      throw err;
+    });
+  }
+
+  try {
+    return await dbPromise;
+  } catch (err) {
+    dbPromise = null;
+    throw err;
+  }
+};
+
 app.use(async (req, res, next) => {
   try {
-    if (!dbPromise) {
-      dbPromise = Promise.resolve(connectDB()).catch(err => {
-        dbPromise = null;
-        throw err;
-      });
-    }
-
-    await dbPromise;
+    await ensureDBConnection();
     next();
   } catch (err) {
     console.error('Database connection failed:', err?.message || err);
@@ -134,20 +141,16 @@ const categoryRoutes = require('./routes/categoryRoutes');
 const productRoutes = require('./routes/productRoutes');
 const orderRoutes = require('./routes/orderRoutes');
 const couponRoutes = require('./routes/couponRoutes');
-
-const { subscribeNewsletter } = require('./controllers/newsletterController');
-
 const cartRoutes = require('./routes/cartRoutes');
+const { subscribeNewsletter } = require('./controllers/newsletterController');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/coupons', couponRoutes);
-
-app.post('/api/newsletter', subscribeNewsletter);
-
 app.use('/api/cart', cartRoutes);
+app.post('/api/newsletter', subscribeNewsletter);
 
 // ========== 404 Handler ==========
 app.use((req, res) => {

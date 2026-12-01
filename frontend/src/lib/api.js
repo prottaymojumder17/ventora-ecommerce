@@ -1,13 +1,14 @@
 import axios from 'axios';
 
-const rawBaseUrl = process.env.NEXT_PUBLIC_API_URL || '/api';
+const rawBaseUrl =
+  process.env.NEXT_PUBLIC_API_URL || 'https://ventora-backend.vercel.app/api';
 
 const baseURL = rawBaseUrl.replace(/\/+$/, '');
 
 const api = axios.create({
   baseURL,
   withCredentials: true,
-  timeout: 50000,
+  timeout: 15000,
   headers: {
     'Content-Type': 'application/json'
   }
@@ -30,33 +31,9 @@ api.interceptors.request.use(
   error => Promise.reject(error)
 );
 
-// Handle API responses and temporary server errors
 api.interceptors.response.use(
   response => response,
-
-  async error => {
-    const config = error.config;
-
-    const status = error.response?.status;
-
-    const shouldRetry =
-      config &&
-      !config._retry &&
-      (status === 502 ||
-        status === 503 ||
-        status === 504 ||
-        error.code === 'ECONNABORTED');
-
-    if (shouldRetry) {
-      config._retry = true;
-
-      await new Promise(resolve => setTimeout(resolve, 3500));
-
-      return api(config);
-    }
-
-    return Promise.reject(error);
-  }
+  error => Promise.reject(error)
 );
 
 export default api;

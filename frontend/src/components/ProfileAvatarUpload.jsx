@@ -58,8 +58,10 @@ export default function ProfileAvatarUpload({
     setSaving(true);
     try {
       const token = localStorage.getItem('token');
-      const baseUrl =
-        process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+      const baseUrl = (
+        process.env.NEXT_PUBLIC_API_URL ||
+        'https://ventora-backend.vercel.app/api'
+      ).replace(/\/+$/, '');
 
       const res = await fetch(`${baseUrl}/auth/profile`, {
         method: 'PUT',

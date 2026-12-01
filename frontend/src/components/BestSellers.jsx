@@ -11,7 +11,7 @@ export default function BestSellers() {
     const fetchProducts = async () => {
       try {
         const { data } = await api.get('/products');
-        if (data.success) {
+        if (data.success && Array.isArray(data.products)) {
           // For now, just pick 4 random products to simulate "Best Sellers"
           const shuffled = [...data.products].sort(() => 0.5 - Math.random());
           setProducts(shuffled.slice(0, 4));
