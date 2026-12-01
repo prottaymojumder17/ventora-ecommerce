@@ -13,7 +13,8 @@ import {
   LayoutDashboard,
   LogOut,
   Package,
-  ChevronDown
+  ChevronDown,
+  ArrowRight
 } from 'lucide-react';
 
 import { useAuth } from '@/context/AuthContext';
@@ -28,12 +29,20 @@ const NAV_STORAGE_KEY = 'ventora_nav_config_v1';
 
 const DEFAULT_NAV = {
   topLinks: [
-    { id: 'nav-1', label: 'Shop', href: '/shop', visible: true, subItems: [] },
+    {
+      id: 'nav-1',
+      label: 'Shop',
+      href: '/shop',
+      visible: true,
+      groups: [],
+      subItems: []
+    },
     {
       id: 'nav-2',
       label: 'Collections',
       href: '/shop',
       visible: true,
+      groups: [],
       subItems: []
     },
     {
@@ -41,6 +50,136 @@ const DEFAULT_NAV = {
       label: 'Men',
       href: buildShopUrl({ category: 'Men' }),
       visible: true,
+      groups: [
+        {
+          id: 'grp-men-1',
+          title: 'TOPWEAR',
+          items: [
+            {
+              id: 'itm-1',
+              title: 'Half Sleeve T-shirt',
+              href: buildShopUrl({ category: 'Men', sub: 'Half Sleeve T-shirt' })
+            },
+            {
+              id: 'itm-2',
+              title: 'Full Sleeve T-shirt',
+              href: buildShopUrl({ category: 'Men', sub: 'Full Sleeve T-shirt' })
+            },
+            {
+              id: 'itm-3',
+              title: 'Polo T-shirt',
+              href: buildShopUrl({ category: 'Men', sub: 'Polo T-shirt' })
+            },
+            {
+              id: 'itm-4',
+              title: 'Shirt',
+              href: buildShopUrl({ category: 'Men', sub: 'Shirt' })
+            },
+            {
+              id: 'itm-5',
+              title: 'Panjabi',
+              href: buildShopUrl({ category: 'Men', sub: 'Panjabi' })
+            },
+            {
+              id: 'itm-6',
+              title: 'Hoodie',
+              href: buildShopUrl({ category: 'Men', sub: 'Hoodie' })
+            },
+            {
+              id: 'itm-7',
+              title: 'Jacket',
+              href: buildShopUrl({ category: 'Men', sub: 'Jacket' })
+            },
+            {
+              id: 'itm-8',
+              title: 'Sweatshirt',
+              href: buildShopUrl({ category: 'Men', sub: 'Sweatshirt' })
+            }
+          ]
+        },
+        {
+          id: 'grp-men-2',
+          title: 'BOTTOMWEAR',
+          items: [
+            {
+              id: 'itm-9',
+              title: 'Comfy Trouser',
+              href: buildShopUrl({ category: 'Men', sub: 'Comfy Trouser' })
+            },
+            {
+              id: 'itm-10',
+              title: 'Sports Trouser',
+              href: buildShopUrl({ category: 'Men', sub: 'Sports Trouser' })
+            },
+            {
+              id: 'itm-11',
+              title: 'Jeans',
+              href: buildShopUrl({ category: 'Men', sub: 'Jeans' })
+            },
+            {
+              id: 'itm-12',
+              title: 'Joggers',
+              href: buildShopUrl({ category: 'Men', sub: 'Joggers' })
+            },
+            {
+              id: 'itm-13',
+              title: 'Cargo Pants',
+              href: buildShopUrl({ category: 'Men', sub: 'Cargo Pants' })
+            },
+            {
+              id: 'itm-14',
+              title: 'Chino Pants',
+              href: buildShopUrl({ category: 'Men', sub: 'Chino Pants' })
+            },
+            {
+              id: 'itm-15',
+              title: 'Shorts',
+              href: buildShopUrl({ category: 'Men', sub: 'Shorts' })
+            },
+            {
+              id: 'itm-16',
+              title: 'Pajama',
+              href: buildShopUrl({ category: 'Men', sub: 'Pajama' })
+            }
+          ]
+        },
+        {
+          id: 'grp-men-3',
+          title: 'ACCESSORIES',
+          items: [
+            {
+              id: 'itm-17',
+              title: 'Face Mask',
+              href: buildShopUrl({ category: 'Men', sub: 'Face Mask' })
+            },
+            {
+              id: 'itm-18',
+              title: 'Underwear',
+              href: buildShopUrl({ category: 'Men', sub: 'Underwear' })
+            },
+            {
+              id: 'itm-19',
+              title: 'Socks',
+              href: buildShopUrl({ category: 'Men', sub: 'Socks' })
+            },
+            {
+              id: 'itm-20',
+              title: 'Wallet',
+              href: buildShopUrl({ category: 'Men', sub: 'Wallet' })
+            },
+            {
+              id: 'itm-21',
+              title: 'Belt',
+              href: buildShopUrl({ category: 'Men', sub: 'Belt' })
+            },
+            {
+              id: 'itm-22',
+              title: 'Cap',
+              href: buildShopUrl({ category: 'Men', sub: 'Cap' })
+            }
+          ]
+        }
+      ],
       subItems: []
     },
     {
@@ -48,6 +187,7 @@ const DEFAULT_NAV = {
       label: 'Women',
       href: buildShopUrl({ category: 'Women' }),
       visible: true,
+      groups: [],
       subItems: []
     },
     {
@@ -55,6 +195,7 @@ const DEFAULT_NAV = {
       label: 'Accessories',
       href: buildShopUrl({ category: 'Accessories' }),
       visible: true,
+      groups: [],
       subItems: []
     },
     {
@@ -62,6 +203,7 @@ const DEFAULT_NAV = {
       label: 'Sale',
       href: buildShopUrl({ sale: true }),
       visible: true,
+      groups: [],
       subItems: []
     }
   ],
@@ -84,6 +226,30 @@ const resolveNavHref = (rawHref, fallbackParams = null) => {
   return clean || '/shop';
 };
 
+const normalizeItem = (
+  item,
+  linkLabel,
+  isGlobalCollection,
+  parentIdx,
+  grpIdx,
+  itemIdx
+) => {
+  const title = String(item?.title || item?.label || '').trim();
+  const params = title
+    ? isGlobalCollection
+      ? { sub: title }
+      : { category: linkLabel, sub: title }
+    : null;
+
+  return {
+    id: item?.id || `itm-${parentIdx + 1}-${grpIdx + 1}-${itemIdx + 1}`,
+    title,
+    subtitle: String(item?.subtitle || '').trim(),
+    badge: String(item?.badge || '').trim(),
+    href: resolveNavHref(item?.href, params)
+  };
+};
+
 const readNavConfig = () => {
   if (typeof window === 'undefined') return DEFAULT_NAV;
   try {
@@ -95,6 +261,7 @@ const readNavConfig = () => {
       ? saved.collectionItems.map((col, idx) => ({
           ...col,
           id: col?.id || `col-${idx + 1}`,
+          title: String(col?.title || '').trim(),
           href: resolveNavHref(
             col?.href,
             col?.title ? { sub: col.title } : null
@@ -105,7 +272,6 @@ const readNavConfig = () => {
     const topLinks =
       Array.isArray(saved?.topLinks) && saved.topLinks.length > 0
         ? saved.topLinks.map((link, idx) => {
-            const rawSubs = Array.isArray(link?.subItems) ? link.subItems : [];
             const label = String(link?.label || '').trim();
             const lowerLabel = label.toLowerCase();
 
@@ -125,29 +291,69 @@ const readNavConfig = () => {
               ? '/shop'
               : resolveNavHref(link?.href, parentParams);
 
-            const sourceSubs =
-              rawSubs.length > 0
-                ? rawSubs
-                : isCollections && savedCollections.length > 0
-                  ? savedCollections
-                  : [];
+            const isGlobalCollection = isCollections || isShopAll || isSale;
+            const rawGroups = Array.isArray(link?.groups) ? link.groups : [];
+            const rawSubs = Array.isArray(link?.subItems) ? link.subItems : [];
 
-            const normalizedSubs = sourceSubs
-              .filter(sub => String(sub?.title || '').trim())
-              .map((sub, subIdx) => {
-                const subTitle = String(sub?.title || '').trim();
-                const subParams = subTitle
-                  ? isCollections || isShopAll || isSale
-                    ? { sub: subTitle }
-                    : { category: label, sub: subTitle }
-                  : null;
+            let normalizedGroups = [];
 
-                return {
-                  ...sub,
-                  id: sub?.id || `sub-${idx + 1}-${subIdx + 1}`,
-                  href: resolveNavHref(sub?.href, subParams)
-                };
-              });
+            if (rawGroups.length > 0) {
+              normalizedGroups = rawGroups
+                .map((grp, gIdx) => {
+                  const grpTitle = String(grp?.title || grp?.name || '').trim();
+                  const grpItems = Array.isArray(grp?.items)
+                    ? grp.items
+                        .filter(it => String(it?.title || it?.label || '').trim())
+                        .map((it, iIdx) =>
+                          normalizeItem(
+                            it,
+                            label,
+                            isGlobalCollection,
+                            idx,
+                            gIdx,
+                            iIdx
+                          )
+                        )
+                    : [];
+
+                  return {
+                    id: grp?.id || `grp-${idx + 1}-${gIdx + 1}`,
+                    title: grpTitle,
+                    items: grpItems
+                  };
+                })
+                .filter(g => g.title || g.items.length > 0);
+            } else {
+              const fallbackSource =
+                rawSubs.length > 0
+                  ? rawSubs
+                  : isCollections && savedCollections.length > 0
+                    ? savedCollections
+                    : [];
+
+              const mappedItems = fallbackSource
+                .filter(sub => String(sub?.title || '').trim())
+                .map((sub, sIdx) =>
+                  normalizeItem(
+                    sub,
+                    label,
+                    isGlobalCollection,
+                    idx,
+                    0,
+                    sIdx
+                  )
+                );
+
+              if (mappedItems.length > 0) {
+                normalizedGroups = [
+                  {
+                    id: `grp-${idx + 1}-default`,
+                    title: isCollections ? 'COLLECTIONS' : 'CATEGORIES',
+                    items: mappedItems
+                  }
+                ];
+              }
+            }
 
             return {
               ...link,
@@ -155,7 +361,8 @@ const readNavConfig = () => {
               label,
               href: parentHref,
               visible: link?.visible !== false,
-              subItems: normalizedSubs
+              groups: normalizedGroups,
+              subItems: rawSubs
             };
           })
         : DEFAULT_NAV.topLinks;
@@ -175,13 +382,13 @@ export default function Navbar() {
   const { wishlistItems } = useWishlist();
 
   const [navConfig, setNavConfig] = useState(DEFAULT_NAV);
-  const [isMounted, setIsMounted] = useState(false);
   const [hoveredNavId, setHoveredNavId] = useState(null);
   const [avatarSrc, setAvatarSrc] = useState('');
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [expandedMobileNavId, setExpandedMobileNavId] = useState(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
   const navContainerRef = useRef(null);
@@ -189,7 +396,6 @@ export default function Navbar() {
   const hoverTimerRef = useRef(null);
 
   useEffect(() => {
-    setIsMounted(true);
     setNavConfig(readNavConfig());
 
     const syncNavConfig = () => {
@@ -267,18 +473,6 @@ export default function Navbar() {
   const iconHoverStyle =
     'p-1 transition-all duration-300 ease-in-out hover:text-red-500 hover:scale-110 active:scale-95';
 
-  if (!isMounted) {
-    return (
-      <header className="fixed top-0 left-0 right-0 z-50 bg-[#e8dcc8] border-b border-[#d4c4a8] shadow-md w-full">
-        <div className="w-full px-4 md:px-12 flex items-center justify-between h-20">
-          <span className="text-2xl font-bold tracking-widest uppercase text-primary">
-            Ventora.
-          </span>
-        </div>
-      </header>
-    );
-  }
-
   return (
     <>
       <header className="fixed top-0 left-0 right-0 z-50 bg-[#e8dcc8] border-b border-[#d4c4a8] shadow-md w-full">
@@ -315,21 +509,19 @@ export default function Navbar() {
             className="hidden md:flex items-center gap-8 text-sm font-medium text-primary"
           >
             {visibleNavLinks.map(link => {
-              const subItems = Array.isArray(link.subItems)
-                ? link.subItems
-                : [];
-              const hasSub = subItems.length > 0;
-              const isOpen = hasSub && hoveredNavId === link.id;
+              const groups = Array.isArray(link.groups) ? link.groups : [];
+              const hasMegaMenu = groups.length > 0;
+              const isOpen = hasMegaMenu && hoveredNavId === link.id;
 
               return (
                 <div
                   key={link.id}
-                  className="relative"
+                  className="static"
                   onMouseEnter={() => {
-                    if (hasSub) handleOpenHover(link.id);
+                    if (hasMegaMenu) handleOpenHover(link.id);
                   }}
                   onMouseLeave={() => {
-                    if (hasSub) handleCloseHover();
+                    if (hasMegaMenu) handleCloseHover();
                   }}
                 >
                   <Link
@@ -340,7 +532,7 @@ export default function Navbar() {
                     }`}
                   >
                     <span>{link.label}</span>
-                    {hasSub && (
+                    {hasMegaMenu && (
                       <ChevronDown
                         size={14}
                         className={`transition-transform duration-200 ${
@@ -355,45 +547,50 @@ export default function Navbar() {
                     <div
                       onMouseEnter={() => handleOpenHover(link.id)}
                       onMouseLeave={handleCloseHover}
-                      className="absolute left-0 top-full pt-2 w-80 z-50"
+                      className="fixed left-0 right-0 top-20 z-50 px-4 md:px-12 pt-1"
                     >
-                      <div className="bg-white rounded-2xl shadow-xl border border-[#e6d7c3] p-2.5 max-h-[75vh] overflow-y-auto animate-slide-down">
-                        <div className="space-y-1">
-                          {subItems.map(sub => (
-                            <Link
-                              key={sub.id}
-                              href={sub.href || '/shop'}
-                              onClick={() => setHoveredNavId(null)}
-                              className="group/sub block px-3.5 py-2.5 rounded-xl text-[#30251f] hover:bg-red-50/70 hover:text-red-500 hover:translate-x-1 transition-all duration-200 ease-out"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="relative text-sm font-semibold text-current transition-colors duration-200">
-                                  {sub.title}
-                                  <span className="absolute left-0 -bottom-0.5 h-[1.5px] w-0 bg-red-500 rounded-full transition-all duration-300 ease-out group-hover/sub:w-full" />
-                                </span>
-                                {sub.badge && (
-                                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-red-50 text-red-500 border border-red-200">
-                                    {sub.badge}
-                                  </span>
+                      <div className="bg-white rounded-2xl shadow-2xl border border-[#e6d7c3] overflow-hidden animate-slide-down">
+                        <div className="p-6 md:px-10 md:py-8 max-h-[72vh] overflow-y-auto">
+                          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-8">
+                            {groups.map(group => (
+                              <div key={group.id} className="space-y-3">
+                                {group.title && (
+                                  <h4 className="text-xs font-bold uppercase tracking-wider text-red-500 border-b border-gray-100 pb-2">
+                                    {group.title}
+                                  </h4>
                                 )}
+                                <ul className="space-y-2">
+                                  {(group.items || []).map(item => (
+                                    <li key={item.id}>
+                                      <Link
+                                        href={item.href || '/shop'}
+                                        onClick={() => setHoveredNavId(null)}
+                                        className="group/item inline-flex items-center gap-2 text-sm text-gray-700 hover:text-red-500 hover:translate-x-1 transition-all duration-200"
+                                      >
+                                        <span>{item.title}</span>
+                                        {item.badge && (
+                                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-red-50 text-red-500 border border-red-200">
+                                            {item.badge}
+                                          </span>
+                                        )}
+                                      </Link>
+                                    </li>
+                                  ))}
+                                </ul>
                               </div>
-                              {sub.subtitle && (
-                                <p className="text-xs text-gray-500 group-hover/sub:text-red-400 transition-colors duration-200 mt-0.5">
-                                  {sub.subtitle}
-                                </p>
-                              )}
-                            </Link>
-                          ))}
+                            ))}
+                          </div>
                         </div>
 
                         {link.href && (
-                          <div className="mt-2 pt-2 border-t border-gray-100">
+                          <div className="bg-[#faf6f0] px-6 md:px-10 py-3.5 border-t border-[#efe4d4] flex items-center justify-between">
                             <Link
                               href={link.href}
                               onClick={() => setHoveredNavId(null)}
-                              className="block text-center text-xs font-semibold text-red-500 hover:text-red-600 hover:underline py-1.5 transition-colors duration-200"
+                              className="inline-flex items-center gap-1.5 text-sm font-semibold text-red-500 hover:text-red-600 transition-colors"
                             >
-                              View All {link.label}
+                              <span>View All {link.label}</span>
+                              <ArrowRight size={15} />
                             </Link>
                           </div>
                         )}
@@ -532,30 +729,68 @@ export default function Navbar() {
         </div>
 
         {isMobileMenuOpen && (
-          <div className="md:hidden bg-[#e8dcc8] border-t border-[#d4c4a8] px-5 py-6 space-y-4 shadow-xl absolute w-full left-0 animate-slide-down">
+          <div className="md:hidden bg-[#e8dcc8] border-t border-[#d4c4a8] px-5 py-6 space-y-4 shadow-xl absolute w-full left-0 max-h-[82vh] overflow-y-auto animate-slide-down">
             {visibleNavLinks.map(link => {
-              const subs = Array.isArray(link.subItems) ? link.subItems : [];
-              return (
-                <div key={link.id} className="space-y-1">
-                  <Link
-                    href={link.href || '/shop'}
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    className="block text-lg font-medium text-primary hover:text-red-500 hover:translate-x-1 transition-all duration-300"
-                  >
-                    {link.label}
-                  </Link>
+              const groups = Array.isArray(link.groups) ? link.groups : [];
+              const hasGroups = groups.length > 0;
+              const isExpanded = expandedMobileNavId === link.id;
 
-                  {subs.length > 0 && (
-                    <div className="pl-3 space-y-1.5 border-l-2 border-[#c8b698] mt-1">
-                      {subs.map(sub => (
-                        <Link
-                          key={sub.id}
-                          href={sub.href || '/shop'}
-                          onClick={() => setIsMobileMenuOpen(false)}
-                          className="block text-sm text-gray-700 hover:text-red-500 transition-colors"
-                        >
-                          {sub.title} {sub.badge ? `(${sub.badge})` : ''}
-                        </Link>
+              return (
+                <div
+                  key={link.id}
+                  className="space-y-2 border-b border-[#d4c4a8]/60 pb-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <Link
+                      href={link.href || '/shop'}
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="text-lg font-medium text-primary hover:text-red-500 transition-colors"
+                    >
+                      {link.label}
+                    </Link>
+
+                    {hasGroups && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedMobileNavId(isExpanded ? null : link.id)
+                        }
+                        className="p-1.5 text-primary hover:text-red-500"
+                        aria-label={`Toggle ${link.label} categories`}
+                      >
+                        <ChevronDown
+                          size={18}
+                          className={`transition-transform duration-200 ${
+                            isExpanded ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    )}
+                  </div>
+
+                  {hasGroups && isExpanded && (
+                    <div className="pl-3 space-y-3 border-l-2 border-[#c8b698] mt-2">
+                      {groups.map(group => (
+                        <div key={group.id} className="space-y-1.5">
+                          {group.title && (
+                            <p className="text-xs font-bold uppercase tracking-wider text-red-500">
+                              {group.title}
+                            </p>
+                          )}
+                          <div className="space-y-1 pl-2">
+                            {(group.items || []).map(item => (
+                              <Link
+                                key={item.id}
+                                href={item.href || '/shop'}
+                                onClick={() => setIsMobileMenuOpen(false)}
+                                className="block text-sm text-gray-700 hover:text-red-500 transition-colors"
+                              >
+                                {item.title}{' '}
+                                {item.badge ? `(${item.badge})` : ''}
+                              </Link>
+                            ))}
+                          </div>
+                        </div>
                       ))}
                     </div>
                   )}
@@ -563,7 +798,7 @@ export default function Navbar() {
               );
             })}
 
-            <div className="border-t border-[#d4c4a8] pt-4 mt-4 space-y-4">
+            <div className="pt-2 space-y-4">
               {user ? (
                 <>
                   <div className="flex items-center gap-3 mb-4">
