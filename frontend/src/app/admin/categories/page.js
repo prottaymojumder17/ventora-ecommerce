@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import api from '@/lib/api';
+import { buildShopUrl } from '@/lib/catalogFilter';
 import {
   Plus,
   Pencil,
@@ -18,6 +19,135 @@ import Toast from '@/components/Toast';
 
 const SUBCATS_STORAGE_KEY = 'ventora_custom_subcategories_v1';
 const BRANDS_STORAGE_KEY = 'ventora_brands_v1';
+const NAV_STORAGE_KEY = 'ventora_nav_config_v1';
+const MAX_FEATURED_IMAGES = 4;
+
+const resolveNavHref = (rawHref, fallbackParams = null) => {
+  const clean = String(rawHref || '').trim();
+  if (clean && clean.includes('?')) return clean;
+  if (
+    fallbackParams &&
+    (!clean ||
+      clean === '/shop' ||
+      clean === '/shop/' ||
+      clean === '/collections' ||
+      clean === '#')
+  ) {
+    return buildShopUrl(fallbackParams);
+  }
+  return clean || '/shop';
+};
+
+const syncCategoriesAndSubsToNav = (categoriesList, nextSubs) => {
+  if (typeof window === 'undefined') return;
+  try {
+    const rawNav = localStorage.getItem(NAV_STORAGE_KEY);
+    if (!rawNav) return;
+    const navConfig = JSON.parse(rawNav);
+    if (!Array.isArray(navConfig?.topLinks)) return;
+
+    const categoryById = new Map(
+      (categoriesList || []).map(c => [String(c._id), c])
+    );
+
+    const updatedTopLinks = navConfig.topLinks.map(link => {
+      const label = String(link?.label || '').trim();
+      const lowerLabel = label.toLowerCase();
+      if (!lowerLabel) return link;
+
+      const isGlobal = ['collections', 'shop', 'all', 'sale'].includes(
+        lowerLabel
+      );
+
+      const matchingSubs = (nextSubs || []).filter(sub => {
+        const parentCat = categoryById.get(String(sub.parentId));
+        const parentName = sub.parentName || parentCat?.name || '';
+        return (
+          String(parentName || '')
+            .trim()
+            .toLowerCase() === lowerLabel
+        );
+      });
+
+      const groups = Array.isArray(link.groups) ? [...link.groups] : [];
+      const customGroupId = `grp-custom-sub-${link.id}`;
+      const filteredGroups = groups.filter(g => g.id !== customGroupId);
+
+      if (matchingSubs.length > 0) {
+        filteredGroups.push({
+          id: customGroupId,
+          title: 'MORE CATEGORIES',
+          items: matchingSubs.map(sub => ({
+            id: sub.id,
+            title: sub.name,
+            subtitle: sub.note || '',
+            badge: sub.note || '',
+            href: buildShopUrl({
+              category: isGlobal ? '' : label,
+              sub: sub.name
+            })
+          }))
+        });
+      }
+
+      const existingSubTitles = new Set(
+        (link.subItems || []).map(s => String(s?.title || '').toLowerCase())
+      );
+      const mergedSubItems = [...(link.subItems || [])];
+      matchingSubs.forEach(sub => {
+        if (!existingSubTitles.has(sub.name.toLowerCase())) {
+          mergedSubItems.push({
+            id: sub.id,
+            title: sub.name,
+            subtitle: sub.note || '',
+            badge: sub.note || '',
+            href: buildShopUrl({
+              category: isGlobal ? '' : label,
+              sub: sub.name
+            })
+          });
+        }
+      });
+
+      const currentFeatured = Array.isArray(link.featuredItems)
+        ? [...link.featuredItems]
+        : [];
+      const matchedCat = (categoriesList || []).find(
+        c =>
+          String(c?.name || '')
+            .trim()
+            .toLowerCase() === lowerLabel
+      );
+
+      if (matchedCat?.image && currentFeatured.length === 0) {
+        currentFeatured.push({
+          id: `feat-cat-${matchedCat._id}`,
+          title: matchedCat.name,
+          imageUrl: matchedCat.image,
+          href: resolveNavHref(
+            link.href,
+            lowerLabel === 'sale' ? { sale: true } : { category: matchedCat.name }
+          )
+        });
+      }
+
+      return {
+        ...link,
+        groups: filteredGroups,
+        subItems: mergedSubItems,
+        featuredItems: currentFeatured.slice(0, MAX_FEATURED_IMAGES)
+      };
+    });
+
+    localStorage.setItem(
+      NAV_STORAGE_KEY,
+      JSON.stringify({ ...navConfig, topLinks: updatedTopLinks })
+    );
+    window.dispatchEvent(new Event('ventora-nav-updated'));
+  } catch {
+    // ignore storage sync error
+  }
+};
 
 export default function AdminCategoriesPage() {
   const [categories, setCategories] = useState([]);
@@ -126,6 +256,16 @@ export default function AdminCategoriesPage() {
         headers: { Authorization: `Bearer ${token}` }
       });
       triggerToast('Category created successfully!');
+      const createdCat = {
+        _id: `temp-${Date.now()}`,
+        name: formData.name,
+        description: formData.description,
+        image: formData.image
+      };
+      syncCategoriesAndSubsToNav(
+        [...categories, createdCat],
+        subCategories
+      );
       setFormData({ name: '', description: '', image: '' });
       fetchCategories();
     } catch (error) {
@@ -158,6 +298,10 @@ export default function AdminCategoriesPage() {
       await api.put(`/categories/${editingCategory._id}`, editForm, {
         headers: { Authorization: `Bearer ${token}` }
       });
+      const updatedList = categories.map(c =>
+        c._id === editingCategory._id ? { ...c, ...editForm } : c
+      );
+      syncCategoriesAndSubsToNav(updatedList, subCategories);
       triggerToast('Category updated successfully!');
       closeEditModal();
       fetchCategories();
@@ -180,6 +324,8 @@ export default function AdminCategoriesPage() {
       if (editingCategory?._id === id) {
         closeEditModal();
       }
+      const remainingCats = categories.filter(c => c._id !== id);
+      syncCategoriesAndSubsToNav(remainingCats, subCategories);
       triggerToast('Category deleted');
       fetchCategories();
     } catch (error) {
@@ -207,15 +353,17 @@ export default function AdminCategoriesPage() {
 
     setSubCategories(nextSubs);
     localStorage.setItem(SUBCATS_STORAGE_KEY, JSON.stringify(nextSubs));
+    syncCategoriesAndSubsToNav(categories, nextSubs);
     setSubForm(prev => ({ ...prev, name: '', note: '' }));
-    triggerToast('Sub-category added!');
+    triggerToast('Sub-category added & synced to navigation!');
   };
 
   const handleDeleteSubCategory = subId => {
     const nextSubs = subCategories.filter(s => s.id !== subId);
     setSubCategories(nextSubs);
     localStorage.setItem(SUBCATS_STORAGE_KEY, JSON.stringify(nextSubs));
-    triggerToast('Sub-category removed');
+    syncCategoriesAndSubsToNav(categories, nextSubs);
+    triggerToast('Sub-category removed & synced');
   };
 
   const handleAddBrand = e => {
@@ -664,3 +812,4 @@ export default function AdminCategoriesPage() {
     </div>
   );
 }
+

@@ -27,17 +27,95 @@ import Toast from '@/components/Toast';
 
 const MAX_IMAGES = 8;
 const NAV_STORAGE_KEY = 'ventora_nav_config_v1';
+const SUBCATS_STORAGE_KEY = 'ventora_custom_subcategories_v1';
 
-const DEFAULT_SUB_SECTIONS = [
-  'Shirts',
-  'T-Shirts',
-  'Sweatshirts',
-  'Hoodies',
-  'Sweaters',
-  'Jackets',
-  'Pants',
-  'Panjabi'
-];
+const DEFAULT_SUBS_BY_CATEGORY = {
+  men: [
+    'Half Sleeve T-shirt',
+    'Full Sleeve T-shirt',
+    'Polo T-shirt',
+    'Shirt',
+    'Panjabi',
+    'Hoodie',
+    'Jacket',
+    'Sweatshirt',
+    'Comfy Trouser',
+    'Sports Trouser',
+    'Jeans',
+    'Joggers',
+    'Cargo Pants',
+    'Chino Pants',
+    'Shorts',
+    'Pajama',
+    'Face Mask',
+    'Underwear',
+    'Socks',
+    'Wallet',
+    'Belt',
+    'Cap'
+  ],
+  women: ['Kurtis', 'Tops', 'Dresses', 'Scarves', 'Cardigans'],
+  accessories: ['Face Mask', 'Socks', 'Wallet', 'Belt', 'Cap', 'Sunglasses']
+};
+
+const normalizeKey = text =>
+  String(text || '')
+    .trim()
+    .toLowerCase();
+
+const getCategorySubSections = (
+  categoryName,
+  categoryId,
+  navConfig,
+  customSubs
+) => {
+  const catLower = normalizeKey(categoryName);
+  if (!catLower && !categoryId) return [];
+
+  const result = [];
+  const addUnique = title => {
+    const clean = String(title || '').trim();
+    if (
+      clean &&
+      !result.some(existing => normalizeKey(existing) === normalizeKey(clean))
+    ) {
+      result.push(clean);
+    }
+  };
+
+  // 1. From Nav Config (groups[].items[] & subItems[]) matching the selected category label
+  const topLinks = Array.isArray(navConfig?.topLinks) ? navConfig.topLinks : [];
+  topLinks.forEach(link => {
+    const linkLabelLower = normalizeKey(link?.label);
+    const linkHref = String(link?.href || '').toLowerCase();
+    const matchesCategory =
+      (catLower && linkLabelLower === catLower) ||
+      (catLower && linkHref.includes(`category=${encodeURIComponent(categoryName).toLowerCase()}`));
+
+    if (matchesCategory) {
+      (link?.groups || []).forEach(grp => {
+        (grp?.items || []).forEach(item => addUnique(item?.title || item?.label));
+      });
+      (link?.subItems || []).forEach(sub => addUnique(sub?.title || sub?.label));
+    }
+  });
+
+  // 2. From Custom Sub-categories created in Admin Categories matching selected category
+  (Array.isArray(customSubs) ? customSubs : []).forEach(sub => {
+    const matchesById = categoryId && String(sub?.parentId || '') === String(categoryId);
+    const matchesByName = catLower && normalizeKey(sub?.parentName) === catLower;
+    if (matchesById || matchesByName) {
+      addUnique(sub?.name);
+    }
+  });
+
+  // 3. Fallback defaults only if selected category matches known default category keys
+  if (result.length === 0 && DEFAULT_SUBS_BY_CATEGORY[catLower]) {
+    DEFAULT_SUBS_BY_CATEGORY[catLower].forEach(addUnique);
+  }
+
+  return result;
+};
 
 const slugify = text =>
   String(text || '')
@@ -377,7 +455,8 @@ export default function AddProductPage() {
   const router = useRouter();
 
   const [categories, setCategories] = useState([]);
-  const [subSuggestions, setSubSuggestions] = useState(DEFAULT_SUB_SECTIONS);
+  const [navConfig, setNavConfig] = useState(null);
+  const [customSubs, setCustomSubs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [showToast, setShowToast] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -437,26 +516,74 @@ export default function AddProductPage() {
     };
     fetchCategories();
 
-    try {
-      const rawNav = localStorage.getItem(NAV_STORAGE_KEY);
-      if (rawNav) {
-        const parsed = JSON.parse(rawNav);
-        const foundSubs = [];
-        (parsed?.topLinks || []).forEach(link => {
-          (link?.subItems || []).forEach(sub => {
-            if (sub?.title && !foundSubs.includes(sub.title)) {
-              foundSubs.push(sub.title);
-            }
-          });
-        });
-        if (foundSubs.length > 0) {
-          setSubSuggestions(foundSubs);
-        }
+    const syncTaxonomySources = () => {
+      try {
+        const rawNav = localStorage.getItem(NAV_STORAGE_KEY);
+        setNavConfig(rawNav ? JSON.parse(rawNav) : null);
+      } catch {
+        setNavConfig(null);
       }
-    } catch {
-      // ignore storage read error
-    }
+      try {
+        const rawSubs = localStorage.getItem(SUBCATS_STORAGE_KEY);
+        const parsedSubs = rawSubs ? JSON.parse(rawSubs) : [];
+        setCustomSubs(Array.isArray(parsedSubs) ? parsedSubs : []);
+      } catch {
+        setCustomSubs([]);
+      }
+    };
+
+    syncTaxonomySources();
+    window.addEventListener('ventora-nav-updated', syncTaxonomySources);
+    window.addEventListener('storage', syncTaxonomySources);
+
+    return () => {
+      window.removeEventListener('ventora-nav-updated', syncTaxonomySources);
+      window.removeEventListener('storage', syncTaxonomySources);
+    };
   }, []);
+
+  const selectedCategoryObj = useMemo(
+    () => categories.find(c => String(c._id) === String(formData.category)) || null,
+    [categories, formData.category]
+  );
+
+  const selectedCategoryName = selectedCategoryObj?.name || '';
+
+  const categorySubSections = useMemo(
+    () =>
+      getCategorySubSections(
+        selectedCategoryName,
+        formData.category,
+        navConfig,
+        customSubs
+      ),
+    [selectedCategoryName, formData.category, navConfig, customSubs]
+  );
+
+  const handleCategoryChange = e => {
+    const nextCategoryId = e.target.value;
+    const nextCatObj =
+      categories.find(c => String(c._id) === String(nextCategoryId)) || null;
+    const nextCategoryName = nextCatObj?.name || '';
+    const nextAllowedSubs = getCategorySubSections(
+      nextCategoryName,
+      nextCategoryId,
+      navConfig,
+      customSubs
+    );
+
+    setFormData(prev => {
+      const currentSubLower = normalizeKey(prev.subCategory);
+      const keepSub =
+        currentSubLower &&
+        nextAllowedSubs.some(sub => normalizeKey(sub) === currentSubLower);
+      return {
+        ...prev,
+        category: nextCategoryId,
+        subCategory: keepSub ? prev.subCategory : ''
+      };
+    });
+  };
 
   const handleNameChange = value => {
     setFormData(prev => {
@@ -477,6 +604,10 @@ export default function AddProductPage() {
 
   const handleChange = e => {
     const { name, value, type, checked } = e.target;
+    if (name === 'category') {
+      handleCategoryChange(e);
+      return;
+    }
     if (name === 'name') {
       handleNameChange(value);
       return;
@@ -746,8 +877,6 @@ export default function AddProductPage() {
   };
 
   const activeImages = formData.images.filter(img => img.trim() !== '');
-  const selectedCategoryName =
-    categories.find(c => c._id === formData.category)?.name || 'Category';
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
@@ -1249,23 +1378,63 @@ export default function AddProductPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#30251f] mb-1.5">
-                Sub-Section
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-[#30251f]">
+                  Sub-Section
+                </label>
+                {selectedCategoryName && (
+                  <span className="text-[10px] font-semibold text-[#7c675a]">
+                    {selectedCategoryName} ({categorySubSections.length})
+                  </span>
+                )}
+              </div>
+
               <input
                 type="text"
                 name="subCategory"
                 list="add-product-sub-suggestions"
                 value={formData.subCategory}
                 onChange={handleChange}
-                placeholder="e.g., Shirts"
+                placeholder={
+                  categorySubSections.length > 0
+                    ? `Select or type ${selectedCategoryName} sub-section`
+                    : 'Type sub-section name'
+                }
                 className="w-full px-3.5 py-2.5 border border-[#decbb3] rounded-xl bg-[#faf9f7] text-sm text-[#30251f] focus:bg-white focus:border-[#a93226] outline-none"
               />
               <datalist id="add-product-sub-suggestions">
-                {subSuggestions.map(sub => (
+                {categorySubSections.map(sub => (
                   <option key={sub} value={sub} />
                 ))}
               </datalist>
+
+              {categorySubSections.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-2">
+                  {categorySubSections.map(sub => {
+                    const isSelected =
+                      normalizeKey(formData.subCategory) === normalizeKey(sub);
+                    return (
+                      <button
+                        key={sub}
+                        type="button"
+                        onClick={() =>
+                          setFormData(prev => ({
+                            ...prev,
+                            subCategory: isSelected ? '' : sub
+                          }))
+                        }
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                          isSelected
+                            ? 'bg-[#a93226] text-white border-[#a93226]'
+                            : 'bg-[#faf6f0] text-[#30251f] border-[#e6d7c3] hover:border-[#a93226] hover:text-[#a93226]'
+                        }`}
+                      >
+                        {sub}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div className="space-y-2.5 pt-1">
@@ -1327,7 +1496,7 @@ export default function AddProductPage() {
 
             <div className="space-y-1">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7c675a]">
-                {selectedCategoryName}
+                {selectedCategoryName || 'Category'}
                 {formData.subCategory ? ` • ${formData.subCategory}` : ''}
               </p>
               <h3 className="text-sm font-bold text-[#30251f] line-clamp-1">

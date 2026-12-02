@@ -112,6 +112,10 @@ export default function ProductDetailsPage() {
   const [showToast, setShowToast] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
 
+  // Hover-based Cursor Zoom state
+  const [isHoverZoomed, setIsHoverZoomed] = useState(false);
+  const [cursorOrigin, setCursorOrigin] = useState({ x: 50, y: 50 });
+
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [reviewLoading, setReviewLoading] = useState(false);
@@ -129,8 +133,10 @@ export default function ProductDetailsPage() {
           const list = Array.isArray(data.products) ? data.products : [];
           const found = list.find(p => p.slug === slug || p._id === slug);
           setProduct(found || null);
-          if (found?.images?.length > 0) {
-            setActiveImage(prev => prev || found.images[0]);
+          const initialImg =
+            found?.images?.[0] || found?.image || found?.imageUrl || '';
+          if (initialImg) {
+            setActiveImage(prev => prev || initialImg);
           }
         }
       } catch (error) {
@@ -147,9 +153,10 @@ export default function ProductDetailsPage() {
   }, [slug]);
 
   useEffect(() => {
-    if (!authModalMode) return;
     const handleEsc = e => {
-      if (e.key === 'Escape') setAuthModalMode(null);
+      if (e.key === 'Escape' && authModalMode) {
+        setAuthModalMode(null);
+      }
     };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
@@ -212,14 +219,40 @@ export default function ProductDetailsPage() {
   const rawDiscountPrice = Number(product.discountPrice) || 0;
   const hasDiscount = rawDiscountPrice > 0 && rawDiscountPrice < regularPrice;
   const finalPrice = hasDiscount ? rawDiscountPrice : regularPrice;
-  const discountPercent = hasDiscount
-    ? Math.round(((regularPrice - rawDiscountPrice) / regularPrice) * 100)
-    : 0;
 
   const { rating: avgRating, count: reviewCount } =
     getProductRatingSummary(product);
   const hasRealRating = reviewCount > 0 && avgRating > 0;
   const descriptionHtml = formatDescriptionHtml(product.description);
+
+  const updateCursorOrigin = e => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = Math.max(
+      0,
+      Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)
+    );
+    const y = Math.max(
+      0,
+      Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)
+    );
+    setCursorOrigin({ x, y });
+  };
+
+  const handleImageMouseEnter = e => {
+    updateCursorOrigin(e);
+    setIsHoverZoomed(true);
+  };
+
+  const handleImageMouseMove = e => {
+    updateCursorOrigin(e);
+    if (!isHoverZoomed) setIsHoverZoomed(true);
+  };
+
+  const handleImageMouseLeave = () => {
+    setIsHoverZoomed(false);
+    setCursorOrigin({ x: 50, y: 50 });
+  };
 
   const handleColorChange = color => {
     setSelectedColor(color);
@@ -332,6 +365,15 @@ export default function ProductDetailsPage() {
   };
 
   const currentPath = `/product/${product.slug || product._id}`;
+  const rawImages = Array.isArray(product.images)
+    ? product.images.filter(Boolean)
+    : [];
+  const fallbackImg =
+    product.image ||
+    product.imageUrl ||
+    'https://images.unsplash.com/photo-1523381210434-271e8be1f52b';
+  const galleryImages = rawImages.length > 0 ? rawImages : [fallbackImg];
+  const currentMainImage = activeImage || galleryImages[0] || fallbackImg;
 
   return (
     <main className="bg-background min-h-screen pb-20 pt-24">
@@ -378,22 +420,24 @@ export default function ProductDetailsPage() {
         <div className="bg-surface rounded-2xl border border-muted shadow-sm overflow-hidden mb-16">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-0">
             <div className="p-6 md:p-10 border-b lg:border-b-0 lg:border-r border-muted bg-gray-50 flex flex-col items-center">
-              <div className="w-full max-w-md h-[400px] md:h-[500px] rounded-xl overflow-hidden mb-4 bg-white border border-muted relative">
+              <div
+                onMouseEnter={handleImageMouseEnter}
+                onMouseMove={handleImageMouseMove}
+                onMouseLeave={handleImageMouseLeave}
+                className="w-full max-w-md aspect-square rounded-xl overflow-hidden mb-4 bg-white border border-muted relative select-none cursor-zoom-in"
+              >
                 <img
-                  src={
-                    activeImage ||
-                    'https://images.unsplash.com/photo-1523381210434-271e8be1f52b'
-                  }
+                  src={currentMainImage}
                   alt={product.name}
-                  className="w-full h-full object-contain object-center p-4"
+                  style={{
+                    transformOrigin: `${cursorOrigin.x}% ${cursorOrigin.y}%`,
+                    transform: isHoverZoomed ? 'scale(1.85)' : 'scale(1)'
+                  }}
+                  className="w-full h-full object-cover object-center transition-transform duration-150 ease-out"
                 />
-                {discountPercent > 0 && !isOutOfStock && (
-                  <span className="absolute top-3 left-3 bg-green-600 text-white text-xs font-bold px-2.5 py-1 rounded">
-                    -{discountPercent}%
-                  </span>
-                )}
+
                 {isOutOfStock && (
-                  <div className="absolute inset-0 bg-white/60 flex items-center justify-center backdrop-blur-sm">
+                  <div className="absolute inset-0 bg-white/60 flex items-center justify-center backdrop-blur-sm z-20 pointer-events-none">
                     <span className="bg-red-500 text-white text-lg font-bold px-6 py-3 rounded-full uppercase tracking-wider">
                       Out of Stock
                     </span>
@@ -401,28 +445,30 @@ export default function ProductDetailsPage() {
                 )}
               </div>
 
-              {product.images?.length > 1 && (
-                <div className="flex gap-3 overflow-x-auto pb-2 max-w-md">
-                  {product.images.map((img, idx) => (
+              <div className="w-full max-w-md flex flex-wrap items-center justify-center sm:justify-start gap-2.5 pt-1">
+                {galleryImages.map((img, idx) => {
+                  const isSelected = currentMainImage === img;
+                  return (
                     <button
                       type="button"
-                      key={idx}
+                      key={`${img}-${idx}`}
                       onClick={() => setActiveImage(img)}
-                      className={`w-16 h-20 flex-shrink-0 rounded-lg overflow-hidden border-2 transition-all ${
-                        activeImage === img
-                          ? 'border-accent'
-                          : 'border-transparent hover:border-gray-300'
+                      aria-label={`View image ${idx + 1} of ${product.name}`}
+                      className={`w-16 h-20 sm:w-[72px] sm:h-[88px] flex-shrink-0 rounded-lg overflow-hidden border-2 bg-white transition-all ${
+                        isSelected
+                          ? 'border-accent ring-2 ring-accent/20'
+                          : 'border-gray-200 hover:border-gray-400'
                       }`}
                     >
                       <img
                         src={img}
-                        alt={`Thumb ${idx}`}
+                        alt={`${product.name} thumbnail ${idx + 1}`}
                         className="w-full h-full object-cover"
                       />
                     </button>
-                  ))}
-                </div>
-              )}
+                  );
+                })}
+              </div>
             </div>
 
             <div className="p-6 md:p-10 flex flex-col justify-center">
@@ -464,7 +510,9 @@ export default function ProductDetailsPage() {
                       <Star
                         key={i}
                         size={16}
-                        fill={i < Math.round(avgRating) ? 'currentColor' : 'none'}
+                        fill={
+                          i < Math.round(avgRating) ? 'currentColor' : 'none'
+                        }
                         className={
                           i < Math.round(avgRating)
                             ? 'text-yellow-500'
@@ -889,10 +937,7 @@ export default function ProductDetailsPage() {
             <div className="px-6 py-8 text-center">
               <div className="w-20 h-20 rounded-full bg-gray-100 mx-auto mb-5 flex items-center justify-center">
                 {authModalMode === 'wishlist' ? (
-                  <Heart
-                    size={36}
-                    className="text-[#ff4d6d] fill-[#ff4d6d]"
-                  />
+                  <Heart size={36} className="text-[#ff4d6d] fill-[#ff4d6d]" />
                 ) : (
                   <ShoppingBag size={36} className="text-[#2c3645]" />
                 )}
